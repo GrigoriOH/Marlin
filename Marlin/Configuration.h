@@ -752,10 +752,10 @@
     #define DEFAULT_KI_LIST {   1.08,   1.08 }
     #define DEFAULT_KD_LIST { 114.00, 114.00 }
   #else
-    // Reference values from original firmware M503
-    #define DEFAULT_KP  17.48
-    #define DEFAULT_KI   1.07
-    #define DEFAULT_KD  71.14
+    // PID autotune at 230°C (PET-G working point), 2026-12-31
+    #define DEFAULT_KP  17.01
+    #define DEFAULT_KI   1.06
+    #define DEFAULT_KD  68.38
   #endif
 #else
   #define BANG_MAX 255    // Limit hotend current while in bang-bang mode; 255=full current

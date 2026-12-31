@@ -7,7 +7,9 @@
 
 **Repository:** Eigener Fork `https://github.com/GrigoriOH/Marlin.git` (`origin`), projektbezogener Branch `tronxy-x5sa-v6` auf Basis `release-2.1.3` (Tag `2.1.3`).
 
-**Wichtiger Hinweis (Stand 31.12.2026):** Marlin 2.1.3 wurde am 31.12.2026 über die SD-Karte (`update.cbd`, originaler Chitu-Bootloader bleibt erhalten) erfolgreich geflasht. Der Drucker startet mit Marlin 2.1.3, Display/Touch/Menüs/Kalibrierung funktionieren. Bisher wurden nur lesende serielle Abfragen (`M115`, `M503`, `M105`, `M119`, `M114`) durchgeführt; keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle. Mehrere relevante Marlin-2.1.3-Bugs wurden per Cherry-Pick lokal behoben und gebaut: TFT-Keypad-Artefakt (`bc77fba7f9`), SDIO-Init auf STM32F1 (`4a20d485f0`), SDIO-Blocktransfers mit unausgerichtetem Puffer (`d8318a5c65`) und STM32-Stepper-Timerperioden (`e09a35de9c`). Dieser Fix-Stand ist gebaut, aber noch **nicht** geflasht und **nicht** gepusht. X-Min, Y-Min, Z-Probe (PG9) und Runout-Sensor wurden im Stillstand per `M119` verifiziert (Abschnitt 17); Bewegungen, Homing/ABL, Heizen und SD-Kartenzugriff stehen noch aus.
+**Wichtiger Hinweis (Stand 31.12.2026):** Marlin 2.1.3 wurde am 31.12.2026 über die SD-Karte (`update.cbd`, originaler Chitu-Bootloader bleibt erhalten) erfolgreich geflasht. Der Drucker startet mit Marlin 2.1.3, Display/Touch/Menüs/Kalibrierung funktionieren. Mehrere relevante Marlin-2.1.3-Bugs wurden per Cherry-Pick lokal behoben und gebaut: TFT-Keypad-Artefakt (`bc77fba7f9`), SDIO-Init auf STM32F1 (`4a20d485f0`), SDIO-Blocktransfers mit unausgerichtetem Puffer (`d8318a5c65`) und STM32-Stepper-Timerperioden (`e09a35de9c`). Dieser Fix-Stand ist inklusive der neuen PID-Defaults (`17.01/1.06/68.38`) gebaut (`.pio/build/chitu_f103/update.cbd`, SHA256 `ff5a56b3...b17e3`), aber noch **nicht** geflasht und **nicht** gepusht.
+
+Inbetriebnahme (Abschnitte 17 und 18): X-Min, Y-Min, Z-Probe (PG9) und Runout-Sensor im Stillstand verifiziert; SD-Karte gemountet/Dateiliste gelesen; langsame Bewegungen und alle Achsrichtungen (+/-X, +/-Y, +/-Z) bestätigt; X/Y-Homing, Probe am Bett und Z-Homing (`G28 Z`) erfolgreich; Hotend-Heiztest bis 60 °C mit funktionierendem Auto-Lüfter (an/aus bei ca. 50 °C) durchgeführt. Der 60-°C-Test zeigte starkes Überschwingen (ca. 71,8 °C bei Ziel 60 °C). **Hotend-PID-Autotune bei 230 °C (PET-G-Arbeitspunkt)** mit 5 Zyklen erfolgreich: `Kp 17.01 / Ki 1.06 / Kd 68.38`, Test-Aufheizfahrt auf 230 °C mit neuem PID nur bis 230,56 °C überschwungen und 20 s stabil innerhalb ±1 °C (Abschnitt 18.10). Werte wurden in `Configuration.h` übernommen und neu gebaut, aber noch **nicht geflasht** (im RAM waren sie per `M303 U1` nur temporär aktiv). Bauteillüfter-Test (`M106 S255`/`M107`) vom Nutzer bestätigt (an/aus); Bett-Heiztest bis 40 °C ohne Fehler und mit geringem Überschwingen (ca. 40,9 °C Maximum) erfolgreich (Abschnitt 18.9). Noch offen: ABL/Mesh (`G29`), Extruder-Steps 186, EEPROM-Schreiben. Keine EEPROM-Schreibbefehle (`M500`/`M502`), kein Upload/Flash.
 
 ---
 
@@ -1007,13 +1009,15 @@ Firmware-Flash am 31.12.2026 erfolgt (kein `pio upload`, originaler Bootloader e
 - [x] Endstops einzeln per Hand auslösen und mit `M119` prüfen: X-Min und Y-Min jeweils `open` -> `TRIGGERED` -> `open` (Abschnitt 17).
 - [x] Probe-Signal im Stillstand prüfen: Metall am Sensor `z_min: TRIGGERED`, entfernt `z_min: open` (Abschnitt 17).
 - [x] Runout-Sensor prüfen: ohne Filament `filament: open`, mit Filament `filament: TRIGGERED` (Abschnitt 17).
-- [ ] Motoren mit kurzen, langsamen Bewegungen testen.
-- [ ] CoreXY-Richtungen prüfen.
-- [ ] Z-Homing erst nach bestätigter Probe-Funktion testen.
-- [ ] Heizbett und Hotend erst nach Sensorprüfung testen.
-- [ ] Lüfter prüfen.
+- [x] Motoren mit kurzen, langsamen Bewegungen testen (Abschnitt 18.2).
+- [x] CoreXY-Richtungen prüfen (+X rechts, -X links, +Y hinten, -Y vorne, +Z Bett runter, -Z Bett hoch; Abschnitt 18.2).
+- [x] Probe am Bett und Z-Homing (`G28 Z`) erfolgreich testen (Abschnitte 18.4/18.5).
+- [x] Hotend-Heiztest bis 60 °C mit Auto-Lüfter (an/aus bei ca. 50 °C) durchgeführt (Abschnitt 18.7).
+- [x] Bett-Heiztest bis 40 °C erfolgreich, Maximum ca. 40,9 °C, vom Nutzer als spürbar warm bestätigt (Abschnitt 18.9).
+- [x] Bauteillüfter (`M106 S255`/`M107`) am Gerät bestätigt: ging an und wieder aus (Abschnitt 18.8).
+- [x] Hotend-PID-Tuning (`M303 E0 S230 C5 U1`) bei 230 °C durchgeführt: `Kp 17.01 / Ki 1.06 / Kd 68.38`; Test-Aufheizfahrt auf 230 °C max. 230,56 °C, stabil innerhalb ±1 °C (Abschnitt 18.10); Werte in `Configuration.h` übernommen, Flash steht noch aus. Kein `M500`/EEPROM-Schreiben.
 - [x] Display prüfen (funktioniert; kosmetischer Keypad-Artefakt-Bug identifiziert, Fix-Sammlung gebaut, noch nicht geflasht).
-- [ ] SD-Karte prüfen (Dateizugriff auf Marlin-Seite noch nicht getestet).
+- [x] SD-Karte prüfen: `M21` (`SD card ok`) und `M20` (leere Dateiliste) erfolgreich (Abschnitt 18.1); Datei-Lesen noch nicht getestet, da Karte leer.
 - [ ] ABL und Mesh testen.
 - [ ] Kalibrierung und EEPROM-Schreiben erst nach stabiler Funktion.
 - [ ] Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) nach Freigabe per SD flashen.
@@ -1305,18 +1309,22 @@ Noch zu prüfen/entscheiden:
 - [x] X-Min- und Y-Min-Endstops per Hand auslösen und mit `M119` prüfen: jeweils `open` -> `TRIGGERED` -> `open` (Abschnitt 17).
 - [x] Z-Probe (`LEVEL`/PG9) im Stillstand testen: Metall am Sensor `z_min: TRIGGERED`, entfernt `z_min: open` (Abschnitt 17).
 - [x] Runout-Sensor mit und ohne Filament prüfen: ohne Filament `filament: open`, mit Filament `filament: TRIGGERED` (Abschnitt 17).
-- [ ] SD-Kartenzugriff auf Marlin-Seite testen (Dateiliste/Datei lesen; nur lesend bzw. ohne Druckstart).
+- [x] SD-Kartenzugriff auf Marlin-Seite testen: `M21` (`SD card ok`) und `M20` (leere Dateiliste) erfolgreich (Abschnitt 18.1); Datei-Lesen noch nicht getestet, da Karte leer.
 - [ ] Genaue Chitu-Bootloader-Version und SWD-/ST-Link-Zugang klären; Schreib-/Restore-Weg über System-Bootloader testen (nur mit Freigabe).
 
 **Danach vorsichtig mit Bewegung (jeweils einzeln freigeben):**
 
-- [ ] Kurze, langsame Bewegungen X/Y/Z (z. B. 5–10 mm bei niedrigem Feedrate) und Not-Aus-Bereitschaft prüfen.
-- [ ] CoreXY-Achsrichtung und Motorzuordnung prüfen; `INVERT_X_DIR`/`Y`/`Z`/`E0` ggf. korrigieren.
+- [x] Kurze, langsame Bewegungen X/Y/Z (5–10 mm bei niedrigem Feedrate) geprüft (Abschnitt 18.2).
+- [x] CoreXY-Achsrichtung und Motorzuordnung geprüft (+/-X, +/-Y, +/-Z bestätigt; Abschnitt 18.2); `INVERT_*_DIR` unverändert.
 - [ ] Extruder-Steps 186 und Retract-Verhalten prüfen; nicht mit Pro-Wert 764 überschreiben.
 - [ ] Mechanische Z-Höhe und sichere Homing-Höhe für `Z_MAX_POS 380` prüfen.
-- [ ] `G28`/Z-Homing erst nach bestätigter Probe-Funktion; danach ABL/Mesh (`G29`) und Bettleveling testen.
-- [ ] Heizbett und Hotend erst nach bestätigter Thermistorzuordnung (Tabelle 1, 4,7-kΩ-Pull-up) und plausiblen Raumtemperaturwerten; Thermal Protection aktiv lassen; Lüfter prüfen.
+- [x] X/Y-Homing und Z-Homing mit bestätigter Probe (`G28 X Y`, `G28 Z`) erfolgreich (Abschnitte 18.3/18.5); ABL/Mesh (`G29`) und Bettleveling noch offen.
+- [x] Hotend-Heiztest bis 60 °C mit plausiblen Thermistorwerten und Thermal Protection ohne Fehler (Abschnitt 18.7); **starkes Überschwingen** → PID-Tuning (`M303`) als TODO aufgenommen.
+- [x] Bett-Heiztest bis 40 °C mit plausiblen Thermistorwerten und Thermal Protection ohne Fehler erfolgreich (Maximum ca. 40,9 °C, Abschnitt 18.9); Relais über OctoPrint freigeschaltet.
+- [x] Hotend-Auto-Lüfter geprüft: oberhalb 50 °C an, darunter aus (vom Nutzer bestätigt, Abschnitt 18.7).
+- [ ] Bauteillüfter (`M106 S255`/`M107`) am Gerät bestätigen (Test ausgeführt, Beobachtung ausstehend).
 - [ ] EEPROM-Schreiben/Kalibrierung erst nach stabiler Funktion; keine `M500`/`M502` ohne Freigabe.
+- [x] PID-Tuning (`M303 E0 S230 C5 U1`) bei 230 °C durchgeführt (Abschnitt 18.10); Werte in `Configuration.h` übernommen und Fix-Build neu erstellt, Flash noch offen.
 
 **Firmware/Repo:**
 
@@ -1367,3 +1375,111 @@ Bewertung:
 | Runout-Sensor | FIL_RUNOUT, `FIL_RUNOUT_STATE HIGH` | Filament aus Sensor gezogen, danach wieder eingeführt | mit Filament `TRIGGERED`, ohne Filament `open` | ohne Filament: `filament: open`; wieder eingelegt: `filament: TRIGGERED`; X/Y/Z unverändert | **OK** |
 
 **Ergebnis Abschnitt 17:** Alle vier geprüften Sensoren (X-Min, Y-Min, Z-Probe/Z-Min auf PG9, Runout) reagieren im Stillstand korrekt und kehren nach Entfernen der Auslösung in den Ausgangszustand zurück. Es wurden keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle ausgeführt.
+
+---
+
+# 18. SD-Karten- und Bewegungstests am Gerät (31.12.2026)
+
+Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst nur langsame Einzelbewegungen ohne Homing/Probing/Heizen. Stepper waren über `M17` aktiviert, Software-Endstops aktiv, `NO_MOTION_BEFORE_HOMING` nicht gesetzt. Ausgangsposition laut `M114`: `X0 Y0 Z0 E0`.
+
+## 18.1 SD-Kartenzugriff (nur lesend)
+
+- `M21`: `echo:SD card ok` – SD-Karte wird von Marlin erkannt und gemountet.
+- `M20`: `Begin file list` / `End file list` – keine Dateien auf der Karte (Karte ist leer, nur die geflashte `update.cbd` war vorher darauf und wurde vom Bootloader verarbeitet).
+
+## 18.2 Bewegungstests
+
+| Test | Befehl | Gemeldete Position (`M114`) | Beobachtung am Gerät | Bewertung |
+|---|---|---|---|---|
+| X+ | `G91` / `G1 X5 F300` / `G90` | `X:5.00 Y:0.00 Z:0.00` | zu schnell gesehen; wiederholt | – |
+| X+ | `G91` / `G1 X10 F120` / `G90` | `X:15.00 Y:0.00 Z:0.00` | Druckkopf fuhr nach rechts, ruhig | **OK** (+X = rechts) |
+| Y+ | `G91` / `G1 Y10 F120` / `G90` | `X:15.00 Y:10.00 Z:0.00` | noch nicht eindeutig beobachtet; wiederholt | – |
+| Y+ | `G91` / `G1 Y10 F120` / `G90` | `X:15.00 Y:20.00 Z:0.00` | Druckkopf fuhr langsam nach hinten (vom Bediener weg) | **OK** (+Y = hinten) |
+| Z+ | `G91` / `G1 Z5 F60` / `G90` | `X:15.00 Y:20.00 Z:5.00` | wiederholt (Beobachtung beim ersten Mal unklar) | – |
+| Z+ | `G91` / `G1 Z5 F60` / `G90` | `X:15.00 Y:20.00 Z:10.00` | Druckbett fuhr langsam nach unten | **OK** (+Z = Düse relativ zum Bett nach oben; bei X5SA bewegt sich das Bett in Z nach unten) |
+| Z- | `G91` / `G1 Z-5 F60` / `G90` | `X:15.00 Y:20.00 Z:5.00` | Druckbett fuhr langsam nach oben, gleichmäßig | **OK** |
+| X- | `G91` / `G1 X-5 F120` / `G90` | `X:10.00 Y:20.00 Z:5.00` | Druckkopf fuhr nach links | **OK** (-X = links) |
+| Y- | `G91` / `G1 Y-5 F120` / `G90` | `X:10.00 Y:15.00 Z:5.00` | Druckkopf fuhr nach vorne (Richtung Bediener) | **OK** (-Y = vorne) |
+
+`M119` nach allen Bewegungen: `x_min: open`, `y_min: open`, `z_min: open`, `filament: TRIGGERED` – unverändert.
+
+## 18.3 X/Y-Homing (`G28 X Y`, ohne Z)
+
+- Befehl: `G28 X Y` bei `X10 Y15 Z5` (Z nicht gehomed, Endstops im Stillstand geprüft).
+- Marlin hebt vor seitlicher Homing-Bewegung sicherheitshalber Z auf `Z_CLEARANCE_FOR_HOMING` an: Bei `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN`/`HOMING_Z_WITH_PROBE` und `NOZZLE_TO_PROBE_OFFSET Z = -0.90` wird daraus `10 - (-0.90) = 10.90 mm` (Bett fährt entsprechend um 5,90 mm nach unten). Das ist erwartetes Marlin-Verhalten, kein Fehler.
+- `M114` nach Homing: `X:0.00 Y:0.00 Z:10.90 E:0.00 Count A:0 B:0 Z:8720`.
+- `M119` nach Homing: `x_min: TRIGGERED`, `y_min: TRIGGERED`, `z_min: open`, `filament: TRIGGERED`. Die X-/Y-Min-Endstops sind ausgelöst, weil die Achsen nach dem Homing am Endstop stehen (kein `HOMING_BACKOFF_POST_MM` konfiguriert); das ist normal.
+- Beobachtung des Nutzers: Kopf ist sauber in die XY-Nullposition gefahren; Bettbewegung währenddessen nicht genau beobachtet (Z-Koordinate änderte sich entsprechend der Clearance-Berechnung von 5,00 auf 10,90 mm).
+- Nach `G91` / `G1 X5 Y5 F300` / `G90` (Position `X:5.00 Y:5.00 Z:10.90`): `x_min: open`, `y_min: open` – Endstops lösen sich wie erwartet. | **OK** (X/Y-Homing)** |
+
+## 18.4 Probe-Test am Bett (manuell, langsam)
+
+- Ausgangspunkt nach X/Y-Homing: `X165 Y165 Z10.90` (Bettmitte).
+- Schrittweises Absenken (Bett nach oben) mit `G91` / `G1 Z-1 F60` bis `Z0.90`: `z_min` blieb `open`.
+- Zwischenmessung bei `X165 Y0 Z0.90`: Abstand Düse–Bett laut Nutzer ca. 6 mm; dort liegt die Probe mit Offset `X-35, Y0` jedoch vor der Bettkante (Y=0), daher kein Probe-Signal. Zurück auf `Z0.90` angehoben und nach `X165 Y165` gefahren.
+- Dort mit `M211 S0` (Software-Endstops temporär aus) und `G91` / `G1 Z-0.5 F60` in 0,5-mm-Schritten nach unten:
+  - `Z0.40` bis `Z-4.60`: `z_min: open`
+  - `Z-5.10`: `z_min: TRIGGERED` – **Probe erkennt das Bett**.
+- Danach `G90`, `M211 S1` (Software-Endstops wieder aktiv) und `G1 Z0.9 F300` zurück auf sichere Höhe: `X:165.00 Y:165.00 Z:0.90`, `z_min: open`.
+- Erkenntnis: Die induktive Probe funktioniert am Bett (nicht nur mit Metalltest), löst aber erst bei sehr geringem Abstand aus; die Bettkante bei `Y=0` wird wegen des Probe-Offsets nicht erfasst. Für Z-Homing ist `Z_SAFE_HOMING` auf `X_CENTER/Y_CENTER` (165/165) aktiv – dort ist die Probe über dem Bett.
+
+## 18.5 Z-Homing (`G28 Z`) mit Probe
+
+- Befehl: `G28 Z` ab `X165 Y165 Z0.90` (Probe am Bett im vorherigen Test bestätigt).
+- Ablauf: Marlin hebt auf `Z10.90` an, fährt mit der Probe zum Safe-Homing-Punkt und tastet Z mit Probe (inkl. 2-mm-Bump und langsamem Nachtasten) ab.
+- `M114` nach Homing: `X:200.00 Y:165.00 Z:10.00 E:0.00`. `X=200` ist korrekt: Bei `NOZZLE_TO_PROBE_OFFSET X=-35` wird die Düse auf `X_CENTER - (-35) = 200` positioniert, damit die Probe auf `X165 Y165` (Bettmitte) steht.
+- `M119` nach Homing: `x_min: open`, `y_min: open`, `z_min: open`, `filament: TRIGGERED` (Probe nach dem Anheben auf `Z10` wieder frei).
+- `M105`: `T:20.67 /0.00 B:21.72 /0.00 @:0 B@:0` – Raumtemperatur plausibel.
+- Hinweis zur Ausgabe: Die `Count A/B`-Werte in der `G28`-Abschlussmeldung sind physikalische CoreXY-Motorzählungen (A=X+Y, B=X-Y), die `M114`-Counts sind logische Schrittwerte; beide sind konsistent.
+- **Ergebnis: Z-Homing mit Probe erfolgreich, X/Y/Z sind gehomed.**
+
+## 18.6 Lüfter- und Heizsituation (wichtig für weitere Tests)
+
+- Board-Verdrahtung Chitu V6: `FAN0_PIN = PG13` (Bauteillüfter F_1, per `M106`/`M107` steuerbar), `FAN2_PIN = PG14` (Extruder-/Hotend-Lüfter F_2), `CONTROLLER_FAN_PIN = PD6` (Board-Lüfter), `E0_AUTO_FAN_PIN = FAN2_PIN`.
+- Der Hotend-Lüfter ist als **Auto-Fan** konfiguriert (`EXTRUDER_AUTO_FAN_TEMPERATURE 50`): Er schaltet automatisch ab ca. 50 °C Hotend-Temperatur ein und ist bei Raumtemperatur aus. Er ist nicht direkt per `M106` ansteuerbar (`FAN_COUNT = 1`, nur FAN0/Bauteillüfter).
+- `DIRECT_PIN_CONTROL` (`M42`) ist deaktiviert; ein direkter Pintest des Hotend-Lüfters ist mit der aktuellen Firmware nicht möglich, ohne neu zu bauen/flashen.
+- **Heizungs-Hardware laut Nutzer:** Ein Raspberry Pi mit OctoPrint steuert zwei Relais, die vor den MOSFETs der Heizungen liegen. Die Heizungen werden erst mit Strom versorgt, wenn OctoPrint die Relais freischaltet. Ohne Freischaltung würde Marlin beim Heizen keinen Temperaturanstieg sehen und in den Thermal-Protection-Fehlermodus gehen. Heiztests daher nur mit freigegebenen Relais und Beobachtung durchführen.
+
+## 18.7 Hotend-Heiztest und Auto-Lüfter (Relais freigeschaltet)
+
+- Relais vom Nutzer über OctoPrint freigeschaltet; danach Hotend-Test mit `M104 S60` (Raumtemperatur ca. 20,8 °C, Bett ca. 21,7 °C).
+- Temperaturverlauf: 20,8 °C → nach 7,5 s 24,4 °C → 16,5 s 41,6 °C → 19,5 s 49,6 °C (`@:54`) → 22,5 s 57,4 °C (`@:0`) → 25,5 s 63,7 °C → Maximum ca. 71,8 °C nach `M104 S0`.
+- **Deutliches Überschwingen** auf ca. 71,8 °C bei Ziel 60 °C (PID `17.48/1.07/71.14` aus Original-M503). Keine Thermal-Protection-Fehlermeldung; Heizung ging bei `@:0` aus und Temperatur fiel danach ab.
+- Abkühlung: Bis ca. 49,4 °C relativ schnell (ca. 1 °C pro 3,5 s), unterhalb von ca. 49–50 °C deutlich langsamer (ca. 0,09 °C/s) – konsistent mit dem Auto-Lüfter, der bei ca. 50 °C abschaltet.
+- **Vom Nutzer bestätigt:** Hotend-Lüfter läuft oberhalb 50 °C und ist darunter aus.
+- **Erledigt:** PID-Tuning bei 230 °C durchgeführt (Abschnitt 18.10); `M500`/EEPROM-Speichern wurde nicht ausgeführt.
+
+## 18.8 Bauteillüfter-Test
+
+- `M106 S255` für 5 Sekunden, danach `M107`.
+- Vom Nutzer bestätigt: Bauteillüfter ging an und wieder aus – **OK**.
+
+## 18.9 Bett-Heiztest (Relais freigeschaltet)
+
+- Ausgangszustand: `T:33.51 /0.00` (Hotend kühlte noch vom vorherigen Test ab), `B:21.89 /0.00`.
+- Befehl: `M140 S40`.
+- Temperaturverlauf Bett: 21,9 °C → 22,2 °C (6,8 s, `B@:127`) → 25,0 °C (17,0 s) → 30,6 °C (37,4 s) → 36,2 °C (57,8 s) → 39,5 °C (71,4 s) → 40,3 °C (74,8 s). Danach `M140 S0`.
+- Maximum nach dem Abschalten: ca. 40,9 °C; kein Thermal-Protection-Fehler. Das Überschwingen ist beim Bett gering (ca. 0,9 °C über Ziel).
+- Hotend blieb währenddessen aus (`T` fiel von 33,5 °C auf ca. 31,2 °C).
+- **Ergebnis: Bett-Heizung und Bett-Thermistor funktionieren, Thermal Protection ohne Fehler.**
+
+## 18.10 Hotend-PID-Autotune (PET-G-Arbeitspunkt 230 °C)
+
+- Relais über OctoPrint freigeschaltet; Befehl: `M303 E0 S230 C5 U1`.
+- 5 Zyklen, Dauer ca. 286 s, maximale Temperatur ca. **236,2 °C**, keine Thermal-Protection-Fehler.
+- Autotune-Zwischenergebnisse:
+  - Zyklus 3: `Ku 27.50 Tu 33.44` → `Kp 16.50 Ki 0.99 Kd 68.96`
+  - Zyklus 4: `Ku 30.21 Tu 31.68` → `Kp 18.13 Ki 1.14 Kd 71.78`
+  - Zyklus 5: `Ku 28.35 Tu 32.16` → `Kp 17.01 Ki 1.06 Kd 68.38`
+- **Ergebnis:** `#define DEFAULT_KP 17.01`, `#define DEFAULT_KI 1.06`, `#define DEFAULT_KD 68.38`.
+- `U1` hat die Werte nur **im RAM** übernommen (`updatePID()`), **kein** EEPROM-Schreiben (`M500` wurde nicht ausgeführt). Nach Neustart gelten wieder die Werte aus `Configuration.h` (17.48/1.07/71.14), bis die neuen Werte dort eingetragen und neu geflasht werden.
+- Vergleich: Die Autotune-Werte liegen sehr nahe an den Originalwerten (17.48/1.07/71.14). Das starke Überschwingen im 60-°C-Test ist daher vermutlich eher dem niedrigen Temperaturbereich geschuldet.
+
+### 18.10.1 Verifikation der neuen PID-Werte bei 230 °C
+
+- Abkühlen bis ca. 99,6 °C, dann `M104 S230` mit den per `U1` im RAM aktiven Werten (`M503`: `M301 P17.01 I1.06 D68.38`).
+- Aufheizdauer von ca. 99,6 °C auf 229 °C: ca. 85 s.
+- **Maximum: 230,56 °C** (Überschwingen nur ca. **+0,56 °C**), danach 20 s stabil innerhalb ±1 °C um 230 °C (Werte ca. 229,0–230,5 °C, Heizleistung `@:45`–`@:84`).
+- Danach `M104 S0`; keine Fehler/Thermal-Protection-Meldungen.
+- **Ergebnis: Neuer PID-Satz 17.01 / 1.06 / 68.38 regelt bei 230 °C sehr gut.** Werte wurden in `Configuration.h` als Defaults eingetragen; Firmware-Neubau und Flash stehen noch aus. Kein `M500`/EEPROM-Schreiben.
+- Neubau mit Fix-Sammlung + neuen PID-Defaults erfolgreich: RAM 52.916/65.536 B, Flash 262.380/489.472 B; `.pio/build/chitu_f103/update.cbd` 268.300 Bytes, SHA256 `ff5a56b3fd8dce70087c5b40e8a235955befff75a0fa3da00c54c535444b17e3`. **Noch nicht geflasht und nicht gepusht.**
