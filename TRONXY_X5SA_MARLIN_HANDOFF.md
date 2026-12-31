@@ -1,0 +1,1238 @@
+# Tronxy X5SA – Marlin 2.1.3
+## Technische Projektdokumentation und Übergabe an einen Console-Agenten
+
+**Projektziel:** Sichere Umstellung eines funktionierenden Tronxy X5SA (Standardmodell) mit Chitu-V6-Mainboard auf Marlin 2.1.3.
+
+**Dokumenttyp:** Technische Bestandsaufnahme, Projektplanung, Arbeitsanweisungen und Sicherheitsvorgaben.
+
+**Repository:** Offizielles Marlin-Repository, Branch `release-2.1.3`.
+
+**Wichtiger Hinweis:** Der Drucker funktioniert aktuell mit seiner Original-Firmware. Bis zum letzten Stand dieses Projekts (31.12.2026) wurde keine neue Firmware geflasht. Eine passende Marlin-Konfiguration wurde erstellt und erfolgreich gebaut (`update.cbd`), aber noch nicht installiert. Vor dem Flashen müssen Update-/Recovery-Weg und offene Punkte geklärt und ausdrücklich freigegeben werden.
+
+---
+
+# 1. Arbeitsauftrag und wichtigste Sicherheitsregeln
+
+Der Console-Agent soll dieses Dokument vollständig lesen und als Projektkontext verwenden.
+
+Die Aufgabe ist nicht, möglichst schnell eine Firmware zu erzeugen, sondern eine **nachweislich passende, sichere und wiederherstellbare Marlin-Konfiguration** für die tatsächlich vorhandene Hardware zu erstellen.
+
+## Verbindliche Regeln
+
+1. **Niemals flashen**, bevor die Konfiguration, der Build, das Update-Verfahren und der Recovery-Pfad ausreichend geprüft wurden.
+2. Keinen Bootloader ersetzen oder verändern, sofern dies nicht nachweislich unvermeidbar und ausdrücklich genehmigt wurde.
+3. Das bevorzugte Update-Verfahren ist die SD-Karte. Ob und wie das bei diesem konkreten Board funktioniert, ist noch nicht abschließend geklärt.
+4. Keine Firmware-Upload-Targets ausführen, insbesondere kein `pio run -t upload`.
+5. Keine unbekannten Hersteller-G-Code-Befehle ausführen.
+6. Keine EEPROM-Reset- oder Schreibbefehle wie `M502` oder `M500` ausführen.
+7. Keine Update-Befehle wie `M997` oder `M997.1` ausführen.
+8. Keine destruktiven Git-Befehle verwenden:
+   - kein `git clean`,
+   - kein `git reset --hard`,
+   - kein `git checkout --`,
+   - keine ungefragten Löschoperationen.
+9. Alle bestehenden Nutzerdateien, Backups und untracked Konfigurationsverzeichnisse erhalten.
+10. Vor jeder Änderung den aktuellen Git-Status und den betroffenen Dateistand prüfen.
+11. Vor jeder Änderung an wichtigen Dateien ein Backup anlegen oder sicherstellen, dass ein aktuelles Backup vorhanden ist.
+12. Änderungen in kleinen, nachvollziehbaren Schritten durchführen und jeweils mit `git diff` prüfen.
+13. Bei widersprüchlichen Informationen nicht raten, sondern die Abweichung dokumentieren und gezielt untersuchen.
+14. Nicht davon ausgehen, dass der Drucker ein X5SA Pro ist. Es handelt sich mechanisch um einen **Standard-X5SA**.
+15. Die Pro-Konfiguration darf als technische Referenz für die V6-Elektronik dienen, aber nicht ungeprüft vollständig übernommen werden.
+16. Der Nutzer möchte keine Fotos im Chat senden. Diagnose daher über Terminalausgaben, Dokumentation und gezielte textbasierte Fragen.
+17. Der Nutzer arbeitet mit **Fish Shell**. Befehle müssen Fish-kompatibel sein.
+18. Kommunikation mit dem Nutzer auf Deutsch.
+
+**Wichtigster Grundsatz:** Ein erfolgreicher Firmware-Build ist keine Freigabe zum Flashen.
+
+---
+
+# 2. Hardware und Drucker
+
+## Drucker
+
+- Hersteller: Tronxy
+- Modell: Tronxy X5SA
+- Ausführung: Standard-X5SA, kein X5SA Pro
+- Druckbett: 330 × 330 mm
+- Versorgungsspannung: 24 V
+- Kinematik: CoreXY (zu verifizieren anhand der Konfiguration)
+- Extruder: ein Extruder
+- SD-Kartensteckplatz vorhanden
+- USB-Verbindung über CH340-USB-Seriell-Wandler
+- Original-Tronxy-Touchscreen
+- Original-induktiver Z-Probe-Sensor
+
+## Mainboard
+
+- Aufdruck/Identifikation: `CXY-V6-191017`
+- Board-Familie: Chitu3D V6
+- MCU: `STM32F103ZET6`
+- Architektur: ARM Cortex-M3
+- Flash: 512 KB
+- Marlin-Boarddefinition: `BOARD_CHITU3D_V6`
+- Board-ID in Marlin: 5036
+
+## Z-Probe
+
+Der Nutzer hat ausdrücklich bestätigt:
+
+> Das Kabel des induktiven Sensors steckt am Mainboard-Anschluss, der mit `LEVEL` beschriftet ist.
+
+Es handelt sich also nicht um eine bloße Vermutung über den Anschlussnamen.
+
+Das ist ein wichtiger Hinweis für die Pin-Konfiguration. Die genaue elektrische Signalzuordnung muss trotzdem anhand der Boarddefinition und der Pinheader geprüft werden.
+
+Der Nutzer möchte keine Fotos des Boards oder der Verkabelung im Chat senden. Keine weiteren Fotoanfragen stellen.
+
+## Display
+
+- Original-Tronxy-Touchscreen
+- Soll möglichst weiterverwendet werden.
+- Unterstützung durch Marlin 2.1.3 auf dem Chitu-V6-Board ist noch nicht nachgewiesen.
+- Nicht einfach eine TFT-Definition aus einer anderen Tronxy-Platine übernehmen.
+
+---
+
+# 3. Repository und Entwicklungsumgebung
+
+Alle Dateipfade in dieser Dokumentation sind relativ zum Repository-Hauptverzeichnis.
+
+## Repository
+
+Offizielles Repository:
+
+`https://github.com/MarlinFirmware/Marlin.git`
+
+Branch:
+
+`release-2.1.3`
+
+Bisherige Ausgabe von:
+
+```fish
+git describe --tags --always --dirty
+```
+
+war:
+
+```text
+2.1.3
+```
+
+## Lokale Umgebung
+
+Bekannte Angaben aus der bisherigen Arbeit:
+
+| Komponente | Stand |
+|---|---|
+| Betriebssystem | CachyOS (Arch-basiert) |
+| Shell | Fish (`/bin/fish`) |
+| Git | 2.98.0 |
+| Python | 3.14.10 |
+| PlatformIO Core | 6.2.0 |
+| PlatformIO-Befehl | `pio` |
+| Alternativer PlatformIO-Pfad | `~/.platformio/penv/bin/pio` |
+| USB-Port | `/dev/ttyUSB0` |
+| USB-Gerät | CH340 |
+| USB VID:PID | `1a86:7523` |
+| Serielle Baudrate | 115200 |
+
+Python nicht vorsorglich downgraden. Erst reagieren, wenn ein konkreter Build- oder Dependency-Fehler dies notwendig macht.
+
+## Relevante Verzeichnisse und Dateien
+
+| Pfad | Bedeutung |
+|---|---|
+| `platformio.ini` | PlatformIO-Projektkonfiguration |
+| `ini/stm32f1.ini` | STM32F1-Umgebungen, darunter `chitu_f103` |
+| `ini/stm32f1-maple.ini` | alternative Maple-Umgebung |
+| `ini/stm32-common.ini` | gemeinsame STM32-Konfiguration |
+| `Marlin/Configuration.h` | aktive Marlin-Konfiguration |
+| `Marlin/Configuration_adv.h` | aktive erweiterte Konfiguration |
+| `config/X5SA/` | Standard-X5SA-Konfigurationsvorlage |
+| `config/X5SA Pro/` | X5SA-Pro-Konfigurationsvorlage |
+| `Marlin/src/core/boards.h` | Board-IDs |
+| `Marlin/src/pins/pins.h` | Auswahl der Board-Pinheader |
+| `Marlin/src/pins/stm32f1/pins_CHITU3D_V6.h` | Chitu-V6-Pinheader |
+| `Marlin/src/pins/stm32f1/pins_CHITU3D_common.h` | gemeinsame Chitu-Pins |
+
+---
+
+# 4. Git-Zustand und vorhandene Backups
+
+Vor den letzten Änderungen wurde folgender Git-Status gemeldet:
+
+```text
+## release-2.1.3...origin/release-2.1.3
+?? "config/X5SA Pro/"
+?? config/X5SA/
+```
+
+Die beiden Konfigurationsverzeichnisse sind untracked und müssen erhalten bleiben.
+
+## Angelegte Backups
+
+Der Nutzer hat erfolgreich folgende Befehle ausgeführt:
+
+```fish
+cp -a Marlin/Configuration.h Marlin/Configuration.h.backup-before-x5sa
+cp -a Marlin/Configuration_adv.h Marlin/Configuration_adv.h.backup-before-x5sa
+```
+
+Die Existenz wurde anschließend mit `ls -l` bestätigt.
+
+Backups:
+
+- `Marlin/Configuration.h.backup-before-x5sa`
+- `Marlin/Configuration_adv.h.backup-before-x5sa`
+
+Die ursprünglichen Dateien waren zu diesem Zeitpunkt ungefähr 153 KB und 218 KB groß.
+
+Zusätzlich wurde eine Sicherung der ursprünglichen PlatformIO-Datei erstellt:
+
+- `platformio.ini.before-tronxy-config`
+
+Diese Dateien nicht überschreiben oder löschen.
+
+## Stand der aktiven Konfiguration (31.12.2026)
+
+Die Standard-X5SA-Vorlage wurde kontrolliert in die aktiven Dateien übernommen:
+
+- `Marlin/Configuration.h` und `Marlin/Configuration_adv.h` basieren auf `config/X5SA/`.
+- Die Backups `Marlin/Configuration.h.backup-before-x5sa`, `Marlin/Configuration_adv.h.backup-before-x5sa` und `platformio.ini.before-tronxy-config` sind unverändert erhalten.
+- Zusätzlich wurden die in Abschnitt 16 dokumentierten Hardwareanpassungen vorgenommen (Chitu V6, `TMC2209_STANDALONE` für TMC2226-SA, Steps, Probe-Offset/Pins, PID, `Z_MAX_POS 380`).
+- `platformio.ini`: `default_envs = chitu_f103`, `monitor_speed = 115200`.
+- Git-Status: `Marlin/Configuration.h`, `Marlin/Configuration_adv.h` und `platformio.ini` sind modifiziert; `config/X5SA/`, `config/X5SA Pro/`, die Backups und dieses Dokument sind untracked.
+- Der Build `pio run -e chitu_f103` war erfolgreich (siehe Abschnitt 8 und 16). Es wurde nichts hochgeladen und nichts geflasht.
+
+Die aktiven Dateien nicht blind erneut aus der Vorlage kopieren, da sonst die dokumentierten Hardwareanpassungen verloren gehen.
+
+## Erste Bestandsaufnahme
+
+Der Agent soll zunächst nur lesend arbeiten:
+
+```fish
+pwd
+git status --short --branch
+git describe --tags --always --dirty
+git diff -- platformio.ini Marlin/Configuration.h Marlin/Configuration_adv.h
+```
+
+Zusätzlich:
+
+```fish
+ls -l Marlin/Configuration.h Marlin/Configuration_adv.h
+ls -l Marlin/Configuration.h.backup-before-x5sa
+ls -l Marlin/Configuration_adv.h.backup-before-x5sa
+ls -l platformio.ini.before-tronxy-config
+```
+
+---
+
+# 5. Original-Firmware
+
+Der Drucker wurde über USB seriell angesprochen.
+
+Die Kommunikation funktionierte zuverlässig mit 115200 Baud.
+
+## USB-Gerät
+
+`lsusb` zeigte:
+
+```text
+1a86:7523 QinHeng Electronics CH340 serial converter
+```
+
+Serieller Port:
+
+```text
+/dev/ttyUSB0
+```
+
+By-ID-Symlink:
+
+```text
+/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0
+```
+
+Der CH340 identifiziert allein nicht den Drucker, sondern nur den USB-Seriell-Wandler.
+
+`picocom` wurde installiert. PlatformIO-Monitor ist ebenfalls vorhanden.
+
+## Original-Firmware: M115
+
+Die Original-Firmware meldete:
+
+```text
+FIRMWARE_NAME:Marlin bugfix-2.0.x (Feb 10 2021 18:22:13)
+SOURCE_CODE_URL:https://github.com/MarlinFirmware/Marlin
+PROTOCOL_VERSION:1.0
+MACHINE_TYPE:Tronxy X5SA V6 330 TMC
+EXTRUDER_COUNT:1
+UUID:cede2a2f-41a2-4748-9b12-c55c62f367ff
+```
+
+Wichtige Fähigkeiten:
+
+```text
+Cap:EEPROM:1
+Cap:SDCARD:1
+Cap:Z_PROBE:1
+Cap:AUTOLEVEL:1
+Cap:LEVELING_DATA:1
+Cap:THERMAL_PROTECTION:1
+Cap:BINARY_FILE_TRANSFER:0
+Cap:RUNOUT:1
+```
+
+Das ist ein wichtiger Nachweis dafür, dass die Original-Firmware SD-Karte, Z-Probe, Auto-Leveling, Leveling-Daten, Thermal Protection und Runout-Funktion meldet.
+
+Die Firmware identifiziert das Gerät als `Tronxy X5SA V6 330 TMC`.
+
+Das ist ein Hinweis auf die Elektronik-/Firmwarevariante, bedeutet aber nicht, dass die Maschine mechanisch ein X5SA Pro ist.
+
+## Original-Firmware: M503
+
+Die folgende Ausgabe wurde vom Nutzer vollständig übermittelt:
+
+```gcode
+G21 ; Units in mm
+M149 C ; Units in Celsius
+M200 S0 D1.75
+M92 X160.00 Y160.00 Z800.00 E186.00
+M203 X300.00 Y300.00 Z5.00 E25.00
+M201 X1500.00 Y1500.00 Z100.00 E5000.00
+M204 P1500.00 R1500.00 T1500.00
+M205 B20000.00 S0.00 T0.00 J0.01
+M206 X0.00 Y0.00 Z0.00
+M420 S0 Z10.00
+G29 W I0 J0 Z0.11500
+G29 W I1 J0 Z0.18875
+G29 W I2 J0 Z0.10375
+G29 W I3 J0 Z-0.02500
+G29 W I0 J1 Z0.11125
+G29 W I1 J1 Z-0.02500
+G29 W I2 J1 Z-0.04250
+G29 W I3 J1 Z0.01000
+G29 W I0 J2 Z0.04625
+G29 W I1 J2 Z0.02750
+G29 W I2 J2 Z0.00000
+G29 W I3 J2 Z0.02000
+G29 W I0 J3 Z-0.25000
+G29 W I1 J3 Z-0.13000
+G29 W I2 J3 Z-0.14875
+G29 W I3 J3 Z-0.21375
+M145 S0 H180 B50 F0
+M145 S1 H240 B90 F0
+M301 P17.48 I1.07 D71.14
+M851 X-35.00 Y0.00 Z-0.90
+M603 L0.00 U100.00
+M412 S1
+```
+
+## Interpretation und wichtige Referenzwerte
+
+| Parameter | Originalwert |
+|---|---:|
+| X Steps/mm | 160 |
+| Y Steps/mm | 160 |
+| Z Steps/mm | 800 |
+| E Steps/mm | 186 |
+| X Max Feedrate | 300 mm/s |
+| Y Max Feedrate | 300 mm/s |
+| Z Max Feedrate | 5 mm/s |
+| E Max Feedrate | 25 mm/s |
+| X Acceleration | 1500 mm/s² |
+| Y Acceleration | 1500 mm/s² |
+| Z Acceleration | 100 mm/s² |
+| E Acceleration | 5000 mm/s² |
+| Printing Acceleration | 1500 mm/s² |
+| Retract Acceleration | 1500 mm/s² |
+| Travel Acceleration | 1500 mm/s² |
+| Probe X Offset | -35 mm |
+| Probe Y Offset | 0 mm |
+| Probe Z Offset | -0.90 mm |
+| Hotend PID P | 17.48 |
+| Hotend PID I | 1.07 |
+| Hotend PID D | 71.14 |
+| Filamentdurchmesser | 1.75 mm |
+| Filament Runout | aktiviert |
+| Leveling Fade Height | 10 mm |
+| Mesh-Größe | 4 × 4 |
+
+Weitere Hinweise:
+
+- `M420 S0 Z10.00`: Bed Leveling war beim Auslesen deaktiviert; Fade-Höhe 10 mm.
+- Die `G29 W`-Einträge zeigen gespeicherte 4×4-Mesh-Daten.
+- `M145` enthält zwei Temperatur-Presets:
+  - S0: Hotend 180 °C, Bett 50 °C
+  - S1: Hotend 240 °C, Bett 90 °C
+- `M412 S1`: Filament-Runout aktiviert.
+- `M603 L0.00 U100.00`: Filamentwechsel-Längenwerte.
+- `M200 S0 D1.75`: volumetrische Extrusion deaktiviert, Filamentdurchmesser 1,75 mm.
+- `M205` enthält weitere Bewegungsparameter; deren Bedeutung und Marlin-2.1.3-Semantik vor Übernahme prüfen.
+
+Diese Werte sind Referenzwerte aus dem funktionierenden Originalsystem. Sie sind nicht automatisch alle unverändert in Marlin 2.1.3 zu übernehmen.
+
+Insbesondere Bewegungsgrenzen, Beschleunigung, Extruder-Kalibrierung und PID-Werte müssen mit der aktiven Konfiguration abgeglichen werden.
+
+Die alten EEPROM-Daten nicht ungeprüft als kompatibel betrachten.
+
+---
+
+# 6. Konfigurationsvorlagen
+
+Es existieren zwei untracked Vorlagenverzeichnisse:
+
+```text
+config/X5SA/
+config/X5SA Pro/
+```
+
+Wichtige Dateien:
+
+```text
+config/X5SA/Configuration.h
+config/X5SA/Configuration_adv.h
+config/X5SA/README.md
+config/X5SA/chitu-board.jpg
+
+config/X5SA Pro/Configuration.h
+config/X5SA Pro/Configuration_adv.h
+config/X5SA Pro/README.md
+```
+
+## Unterschiede der beiden Vorlagen
+
+| Einstellung | Standard-X5SA | X5SA Pro |
+|---|---|---|
+| MOTHERBOARD | `BOARD_CHITU3D_V5` | `BOARD_CHITU3D_V6` |
+| SERIAL_PORT | 1 | 1 |
+| BAUDRATE | 250000 | 115200 |
+| SERIAL_PORT_2 | 3 | 3 |
+| Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN | aktiviert | aktiviert |
+| USE_PROBE_FOR_Z_HOMING | auskommentiert | aktiviert |
+| Z_MIN_PROBE_PIN | nicht explizit gesetzt | PG9 |
+| Z_STOP_PIN | nicht explizit gesetzt | PG9 |
+| FIX_MOUNTED_PROBE | aktiviert | aktiviert |
+
+## Festgelegte Strategie
+
+Die richtige Ausgangsbasis ist:
+
+- Mechanik: Standard-X5SA-Konfiguration.
+- Elektronik: Chitu-V6-Mainboard.
+- Pro-Konfiguration: nur als Referenz für V6-Elektronik und Board-Pins.
+
+Nicht die gesamte Pro-Konfiguration verwenden.
+
+Die Standard-X5SA-Konfiguration soll mit `BOARD_CHITU3D_V6` kombiniert werden. Alle mechanischen Parameter müssen trotzdem anhand der tatsächlichen Maschine und der Original-Firmware überprüft werden.
+
+Die offiziellen Konfigurationsbeispiele und die Tronxy-Dokumentation müssen kritisch verglichen werden. Frühere Recherchen ergaben, dass offizielle Marlin-Beispiele historisch den Standard-X5SA mit V5 und das Pro-Modell mit V6 verknüpfen, während Tronxy-Unterlagen CXY-V6-191017 auch für X5SA-Varianten nennen sollen.
+
+Daraus darf nicht abgeleitet werden, dass alle Pro-Einstellungen auf den Standard-X5SA passen.
+
+---
+
+# 7. Mainboard und Pin-Definitionen
+
+## Board-ID
+
+In:
+
+`Marlin/src/core/boards.h`
+
+steht:
+
+```cpp
+#define BOARD_CHITU3D_V6 5036 // Chitu3D TronXY X5SA V6 Board (STM32F103ZE)
+```
+
+In:
+
+`Marlin/src/pins/pins.h`
+
+wird für `MB(CHITU3D_V6)` eingebunden:
+
+```cpp
+#include "stm32f1/pins_CHITU3D_V6.h"
+```
+
+Die zugehörige PlatformIO-Umgebung ist `chitu_f103`.
+
+## V6-Pinheader
+
+Datei:
+
+`Marlin/src/pins/stm32f1/pins_CHITU3D_V6.h`
+
+Bereits untersuchte Auszüge:
+
+```cpp
+#define BOARD_INFO_NAME "Chitu3D V6"
+
+#define Z2_ENABLE_PIN PF3
+#define Z2_STEP_PIN PF5
+#define Z2_DIR_PIN PF1
+
+// Some Chitu v6 boards use PA14 and some use PG9.
+// The CXY-V6-191017 in early Tronxy X5SA Pro printers apparently use PG9.
+#ifndef Z_STOP_PIN
+  #define Z_STOP_PIN PA14
+#endif
+
+#ifndef FIL_RUNOUT2_PIN
+  #define FIL_RUNOUT2_PIN PF13
+#endif
+
+#ifndef Z_MIN_PROBE_PIN
+  #define Z_MIN_PROBE_PIN PG9
+#endif
+
+#include "pins_CHITU3D_common.h"
+```
+
+Wichtiger Kommentar des Board-Headers:
+
+- Manche Chitu-V6-Boards verwenden `PA14`, andere `PG9` für Z-Stop.
+- Bei frühen Tronxy-X5SA-Pro-Geräten mit CXY-V6-191017 wurde offenbar `PG9` verwendet.
+- Ein Signal am Ribbon-Pin 21 ist über Widerstände (10 kΩ Pull-up und 20 kΩ) mit `PG9` verbunden.
+- Der Header enthält Hinweise auf `PG10` für X-Stop und `PA15` für Filament 1.
+
+Diese Angaben sind Hinweise, keine abschließende elektrische Verifikation der konkreten Standard-X5SA-Verdrahtung.
+
+## Gemeinsamer Pinheader
+
+Datei:
+
+`Marlin/src/pins/stm32f1/pins_CHITU3D_common.h`
+
+Die Nutzerabfrage ergab:
+
+```text
+55:#ifndef Z_STOP_PIN
+56:  #define Z_STOP_PIN                        PG9
+```
+
+**Wichtige technische Feinheit:**
+
+Im V6-spezifischen Header steht bereits vor dem Include des gemeinsamen Headers eine bedingte Definition von `Z_STOP_PIN` auf `PA14`.
+
+Wenn diese Definition aktiv wird, ist `Z_STOP_PIN` bereits definiert, bevor `pins_CHITU3D_common.h` eingebunden wird. Der gemeinsame Header kann sie dann wegen seines eigenen `#ifndef Z_STOP_PIN` nicht mehr auf `PG9` setzen.
+
+Daher darf man aus der isolierten Zeile im gemeinsamen Header nicht schließen, dass die effektive Standarddefinition des V6-Boards automatisch PG9 ist.
+
+Der Agent muss die vollständige Include-Reihenfolge und eventuelle Vorabdefinitionen untersuchen. Die tatsächliche Präprozessor-Definition ist entscheidend.
+
+## Probe-Konfiguration
+
+Standard-X5SA:
+
+```cpp
+#define Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN
+//#define USE_PROBE_FOR_Z_HOMING
+//#define Z_MIN_PROBE_PIN -1
+#define FIX_MOUNTED_PROBE
+```
+
+X5SA Pro:
+
+```cpp
+#define Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN
+#define USE_PROBE_FOR_Z_HOMING
+#define Z_MIN_PROBE_PIN PG9
+#define Z_STOP_PIN PG9
+#define FIX_MOUNTED_PROBE
+```
+
+Der Nutzer hat bestätigt, dass der Sensor am `LEVEL`-Anschluss steckt.
+
+### Noch nicht abschließend geklärt
+
+- Ist der `LEVEL`-Signalpin in dieser konkreten Boardrevision tatsächlich `PG9`?
+- Wie wird `Z_STOP_PIN` effektiv definiert?
+- Muss die Probe den Z-Min-Endstop ersetzen oder wird ein separater Probe-Pin verwendet?
+- Wie müssen `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN`, `USE_PROBE_FOR_Z_HOMING`, `Z_MIN_PROBE_PIN` und `Z_STOP_PIN` in Marlin 2.1.3 kombiniert werden?
+- Welche Polarität und welcher Pull-up sind erforderlich?
+
+Der Agent soll die Marlin-2.1.3-Quellcode-Logik und die Board-Pinheader untersuchen, bevor er die Einstellungen festlegt.
+
+**Vorläufige Hypothese:** PG9 ist ein plausibler Probe-Signalpin für den LEVEL-Anschluss. Das ist noch keine abschließende Freigabe.
+
+Keine Homing- oder Probe-Bewegungstests ausführen, bevor die Pinzuordnung und das elektrische Verhalten ausreichend geprüft wurden.
+
+---
+
+# 8. PlatformIO-Konfiguration
+
+## Aktive Build-Umgebung
+
+Die passende Umgebung ist zunächst:
+
+`chitu_f103`
+
+Nicht ohne konkreten Grund auf `chitu_f103_maple` wechseln.
+
+## Änderungen an platformio.ini
+
+Ursprünglich stand dort:
+
+```ini
+default_envs = mega2560
+```
+
+Das wurde geändert zu:
+
+```ini
+default_envs = chitu_f103
+```
+
+Zusätzlich wurde die Monitor-Geschwindigkeit von 250000 auf 115200 geändert.
+
+Eine Sicherung wurde angelegt:
+
+`platformio.ini.before-tronxy-config`
+
+Der aktuelle Stand muss geprüft werden.
+
+## STM32F1-Umgebung
+
+In `ini/stm32f1.ini` steht:
+
+```ini
+[env:chitu_f103]
+extends              = stm32_variant
+board                = genericSTM32F103ZE
+board_build.crypt_chitu = update.cbd
+board_build.variant  = MARLIN_F103Zx
+board_build.offset   = 0x8800
+board_build.offset_address = 0x08008800
+build_flags          = ${stm32_variant.build_flags} -DSTM32F1xx -DSTM32_FLASH_SIZE=512
+build_unflags        = ${stm32_variant.build_unflags}
+extra_scripts        = ${stm32_variant.extra_scripts}
+                       buildroot/share/PlatformIO/scripts/chitu_crypt.py
+```
+
+## Alternative Maple-Umgebung
+
+In `ini/stm32f1-maple.ini` existiert ebenfalls eine Umgebung namens `chitu_f103_maple`.
+
+Diese nutzt ein anderes Board-/HAL-Setup.
+
+Nicht wechseln, solange kein konkreter technischer Grund vorliegt.
+
+## Gemeinsame STM32-Definitionen
+
+In `ini/stm32-common.ini`:
+
+- `platform = ststm32@17.1.0`
+- `framework-arduinoststm32@~4.20600.231001`
+- `toolchain-gccarmnoneeabi@1.120301.0`
+- STM32-spezifische Build-Flags
+- Arduino STM32 Framework
+
+## Bisherige PlatformIO-Aktionen
+
+- `pio --version` zeigte PlatformIO Core 6.2.0.
+- `pio init --ide vscode` wurde erfolgreich ausgeführt.
+- Dabei wurde `ststm32@17.1.0` installiert.
+- `pio device list` erkannte `/dev/ttyUSB0`.
+
+Ein Aufruf:
+
+```fish
+pio run -t compiledb
+```
+
+brach mit folgender Meldung ab:
+
+```text
+Processing chitu_f103 (board: genericSTM32F103ZE; platform: ststm32@17.1.0; framework: arduino)
+Error: Build environment 'chitu_f103' is incompatible with BOARD_RAMPS_14_EFB.
+Set default_envs ... mega2560 or mega1280
+```
+
+Ursache war die aktive Konfiguration mit:
+
+```cpp
+#define MOTHERBOARD BOARD_RAMPS_14_EFB
+```
+
+Das war ein Konfigurationsfehler, kein Hinweis auf einen Hardwaredefekt oder einen kaputten STM32-Build.
+
+Es wurde kein erfolgreicher Firmware-Build abgeschlossen.
+
+Es wurde nichts hochgeladen.
+
+## Erfolgreicher Build (31.12.2026)
+
+Nach der Konfigurationsumstellung:
+
+- `pio project config` lief erfolgreich durch.
+- `pio run -e chitu_f103` (reiner Build, kein Upload) war erfolgreich.
+- Erster Build: 17,31 s; RAM 52.916 / 65.536 Bytes (80,7 %); Flash 262.292 / 489.472 Bytes (53,6 %).
+- Nach Änderung `Z_MAX_POS 400 -> 380`: Build erfolgreich in 16,02 s.
+- Nach Übernahme des TMC-Timings (150 ns) und `JUNCTION_DEVIATION_MM 0.01`: letzter Build erfolgreich in 16,35 s; RAM 52.916 / 65.536 Bytes (80,7 %); Flash 262.332 / 489.472 Bytes (53,6 %); Block Count 131.
+- Einzige auffällige Warnung: `REINIT_NOISY_LCD is probably not required with your LCD controller model.`
+- ELF-Einstiegspunkt `0x08009a01`; `.isr_vector`/`.text` liegen ab `0x08008800` (Bootloader-Offset `0x8800`).
+- `firmware.bin` wird von `chitu_crypt.py` nach dem Verschlüsseln gelöscht. Vorhanden sind:
+  - `.pio/build/chitu_f103/firmware.elf`
+  - `.pio/build/chitu_f103/update.cbd` (268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83`, Stand 31.12.2026 13:09)
+- Es wurde **nichts hochgeladen und nichts geflasht**.
+
+## Build-Schritte
+
+Nach Prüfung der aktiven Konfiguration:
+
+```fish
+pio project config
+```
+
+Danach:
+
+```fish
+pio run -e chitu_f103
+```
+
+Das ist ein Build ohne Upload.
+
+Keine Upload-Targets ausführen.
+
+Ein erfolgreicher Build bestätigt noch nicht, dass die erzeugte Firmware mit dem vorhandenen Bootloader oder der SD-Update-Routine kompatibel ist.
+
+---
+
+# 9. Serielle Verbindung
+
+Der Originaldrucker wurde mit 115200 Baud erfolgreich angesprochen.
+
+Port:
+
+```text
+/dev/ttyUSB0
+```
+
+By-ID:
+
+```text
+/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0
+```
+
+`picocom` ist installiert.
+
+Der Nutzer ist nicht in der Gruppe `uucp`; bisher wurde der serielle Monitor mit `sudo` verwendet.
+
+Beim Öffnen des seriellen Ports kann DTR einen Reset auslösen. Daher nur verbinden, wenn der Drucker im Leerlauf ist.
+
+Bereits erfolgreich verwendete harmlose Leseabfragen:
+
+- `M115`
+- `M503`
+
+Nicht verwenden:
+
+- `M502`
+- `M500`
+- `M997`
+- `M997.1`
+- unbekannte Tronxy-Update-Kommandos
+- unbekannte Reset- oder Bootloader-Kommandos
+
+Ein früherer Aufruf von `pio device monitor` im Projektverzeichnis verursachte einen Fehler, weil PlatformIO das damalige Default-Environment `mega2560` und eine `atmelavr`-Plattform auflösen wollte.
+
+Der Workaround war:
+
+```fish
+cd /tmp
+sudo ~/.platformio/penv/bin/pio device monitor --port /dev/ttyUSB0 --baud 115200
+```
+
+Nach der Änderung von `default_envs` kann sich das Verhalten geändert haben.
+
+---
+
+# 10. Offene technische Untersuchungen
+
+## 10.1 Mechanik und Kinematik
+
+- CoreXY-Konfiguration prüfen.
+- Tatsächliche X/Y-Motorzuordnung und Drehrichtung prüfen.
+- Bettgröße 330 × 330 mm verifizieren.
+- Z-Höhe: per Nutzerwunsch auf `Z_MAX_POS 380` gesetzt; mechanische Maximalhöhe und sichere Z-Homing-Höhe am Gerät verifizieren (Vorlage: 400).
+- Steps/mm mit Originalwerten abgleichen:
+  - X: 160
+  - Y: 160
+  - Z: 800
+  - E: 186
+- Bewegungsgrenzen mit Originalwerten vergleichen.
+- Extruder- und Retract-Konfiguration prüfen.
+- Nicht aus dem Namen X5SA Pro auf die Mechanik schließen.
+
+## 10.2 Endstops und Z-Probe
+
+- Effektive Definition von `Z_STOP_PIN` ermitteln.
+- Effektive Definition von `Z_MIN_PROBE_PIN` ermitteln.
+- LEVEL-Anschluss anhand der Boarddokumentation zuordnen.
+- Probe-Homing-Logik in Marlin 2.1.3 verstehen.
+- Endstop-Pins X/Y/Z überprüfen.
+- Probe-Offset aus Original-Firmware dokumentieren:
+  - X = -35
+  - Y = 0
+  - Z = -0.90
+
+## 10.3 Thermistoren und Heizer
+
+- Hotend-Thermistortyp ermitteln.
+- Bett-Thermistortyp ermitteln.
+- Heizer-Pinbelegung überprüfen.
+- Lüfter-Pinbelegung überprüfen.
+- Thermal Protection aktivieren.
+- Temperaturgrenzen prüfen.
+- PID-Werte aus Original-Firmware als Referenz sichern:
+  - P 17.48
+  - I 1.07
+  - D 71.14
+
+Keine Heiztests vor Prüfung der Thermistorzuordnung und plausibler Messwerte.
+
+## 10.4 Display
+
+- Original-Tronxy-Touchscreen identifizieren.
+- Anschlussart und verwendetes Protokoll ermitteln.
+- Prüfen, ob Marlin 2.1.3 den Touchscreen auf dem Chitu-V6-Board unterstützt.
+- Prüfen, welche seriellen Ports tatsächlich verwendet werden.
+- `SERIAL_PORT_2 = 3` nicht ohne Prüfung übernehmen.
+
+`TFT_TRONXY_X5SA` wurde in allgemeinen LCD-Logik- und Sanity-Code-Stellen gefunden, außerdem in:
+
+`Marlin/src/pins/stm32f4/pins_TRONXY_CXY_446_V10.h`
+
+Dieser Header gehört zu einer anderen STM32F4-Platine und ist nicht der Chitu-V6-STM32F1-Header.
+
+Daher nicht annehmen, dass die Definition automatisch für das V6-Board passt.
+
+Wenn das Originaldisplay nicht unterstützt wird, vor einer Änderung mit dem Nutzer sprechen.
+
+**Stand 31.12.2026:** Die aktive X5SA-Konfiguration aktiviert `TFT_TRONXY_X5SA`, `TFT_COLOR_UI` und `TOUCH_SCREEN`; die Chitu-Pinheader definieren die FSMC-/Touch-Pins unter `HAS_FSMC_TFT`. Der Build kompiliert damit erfolgreich. Ein Test auf echter Hardware (Bild, Touch, Kalibrierung) steht noch aus.
+
+## 10.5 SD-Karte
+
+Die Original-Firmware meldet:
+
+`Cap:SDCARD:1`
+
+Prüfen, ob die Marlin-2.1.3-Konfiguration die SD-Karte auf dem Chitu-V6-Board korrekt unterstützt.
+
+## 10.6 EEPROM
+
+Die Original-Firmware meldet:
+
+`Cap:EEPROM:1`
+
+Prüfen, welche EEPROM-Emulation in der neuen STM32-Konfiguration verwendet wird.
+
+Alte EEPROM-Daten nicht ungeprüft übernehmen.
+
+## 10.7 Runout-Sensor
+
+Die Original-Firmware meldet:
+
+`Cap:RUNOUT:1`
+
+Zusätzlich:
+
+```gcode
+M412 S1
+```
+
+Der Runout-Sensor war in der Original-Firmware aktiviert.
+
+Prüfen, ob Sensor und Pin in der neuen Konfiguration korrekt definiert sind.
+
+## 10.8 Update- und Bootloader-Verfahren
+
+> Hinweis: Dieser Abschnitt hält den ursprünglichen Recherchestand fest. Aktueller Stand (SD-Update-Konfiguration, Backup, offene Punkte) steht in Abschnitt 11 und 16.
+
+Noch nicht geklärt:
+
+- Welcher Bootloader aktuell auf dem Board installiert ist.
+- Ob die SD-Karte als Firmware-Update-Medium verwendet werden kann.
+- Ob die Tronxy-Update-Routine eine Datei `update.cbd` erwartet.
+- Ob ein spezieller Dateiname oder Ordner erforderlich ist.
+- Ob die Firmware verschlüsselt oder verpackt werden muss.
+- Ob `chitu_crypt.py` und `board_build.crypt_chitu` das erwartete Format erzeugen.
+- Ob der vorhandene Bootloader erhalten bleibt.
+- Ob das Update bestimmte Flash-Bereiche überschreibt.
+- Ob ein SWD-/ST-Link-Recovery möglich ist.
+- Ob Readout Protection aktiviert ist.
+
+**Besonders wichtig:**
+
+Die PlatformIO-Einstellung:
+
+```ini
+board_build.crypt_chitu = update.cbd
+```
+
+und der Offset:
+
+```ini
+board_build.offset = 0x8800
+board_build.offset_address = 0x08008800
+```
+
+sind zunächst nur Build- und Packaging-Einstellungen.
+
+Sie beweisen nicht, dass das erzeugte Artefakt ohne Weiteres über die SD-Karte installiert werden kann.
+
+Vor dem Flashen muss das Update-Verfahren für genau dieses Board und die vorhandene Bootloader-Version nachvollziehbar sein.
+
+Keine Readout-Unprotect-Operation durchführen.
+
+## Stand 31.12.2026: Update-Verfahren und USB
+
+Recherche in den vorhandenen Projektunterlagen (`config/X5SA/README.md`, `config/X5SA Pro/README.md`, `buildroot/share/PlatformIO/scripts/chitu_crypt.py`, `ini/stm32f1.ini`):
+
+- **SD-Karten-Update ist das vorgesehene Verfahren für Chitu-Boards:** `update.cbd` in das Wurzelverzeichnis der SD-Karte kopieren, Drucker ausschalten, SD-Karte einsetzen, einschalten. Laut README ertönen Beeps, danach startet Marlin. Das Chitu-Bootloader-Verfahren erwartet genau dieses von `chitu_crypt.py` erzeugte verschlüsselte `update.cbd`.
+- **Voraussetzung laut README:** Das SD-Update funktioniert mit dem originalen Chitu-Bootloader. Wurde das Board früher bereits "old way" (manuell bei `0x08000000`) geflasht, muss zuerst das Chitu-Backup zurückgespielt werden. Auf diesem Drucker wurde noch nie manuell geflasht; die Original-Firmware läuft weiterhin. Das muss vor dem ersten Update aber am Gerät bestätigt werden.
+- **USB-Kabel ist kein einfacher Flash-Weg:** Der USB-Anschluss ist über einen CH340 USB-Seriell-Wandler angebunden (`1a86:7523`). Die PlatformIO-Umgebung `chitu_f103` definiert keinen Upload über diesen seriellen Port; die generische Board-Definition `genericSTM32F103ZE` hat als Default-Upload-Protokoll `stlink`. Ein `pio run -t upload` würde daher nicht den CH340-Seriellweg verwenden und ist nicht als Update-Verfahren vorgesehen.
+- **Manuelles Flashen (laut README, als obsolet markiert):** Gehäuse öffnen, "boot"-Jumper entfernen, "V source"-Jumper von 5V auf USB umstecken, mit STM32CubeProgrammer/FLASHER-STM32 `firmware.bin` bei `0x08000000` flashen. Das überschreibt den Bootloader und ist invasiver. Außerdem wird `firmware.bin` vom aktuellen Build-Skript nach Erzeugung von `update.cbd` gelöscht.
+- **Backup erstellt (31.12.2026):** Vollständiges 512-KB-Backup ab `0x08000000` über den STM32-System-Bootloader per CH340/USB-Seriell gelesen (`BOOT`-Jumper entfernt, V-Source auf USB, 24 V getrennt). Datei: `backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, exakt 524288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106` (Prüfsummendatei `.sha256` vorhanden). Inhalt enthält die Original-Firmware `Tronxy X5SA V6 330 TMC` / `Marlin bugfix-2.0.x (Feb 10 2021 18:22:13)`. Der vollständige Lesevorgang war möglich, ohne die Readout-Protection zu verändern; die genauen RDP-Option-Bytes wurden nicht separat ausgelesen.
+- **Weiterhin nicht verifiziert:** tatsächliche Chitu-Bootloader-Version auf diesem CXY-V6-191017, ob das SD-Update mit diesem `update.cbd` sicher durchläuft, SWD-/ST-Link-Zugang sowie ein Schreib-/Restore-Test über den System-Bootloader (nur Lesen wurde getestet).
+- **Konsequenz:** Der SD-Karten-Weg ist derzeit der wahrscheinlich einfachere und weniger invasive Weg. Backup und UART-System-Bootloader-Zugang sind vorhanden; vor dem Flashen sind noch die offenen Hardware-Annahmen und die ausdrückliche Freigabe nötig. Ein Flash erfolgt weiterhin nur nach ausdrücklicher Freigabe.
+
+---
+
+# 11. Projektplan
+
+## Phase 0 – Ist-Zustand sichern
+
+Bereits erledigt:
+
+- [x] Druckermodell identifiziert.
+- [x] Board-Identifikation CXY-V6-191017 gesammelt.
+- [x] MCU STM32F103ZET6 festgestellt.
+- [x] Original-Firmware über USB seriell angesprochen.
+- [x] `M115` ausgelesen.
+- [x] `M503` ausgelesen.
+- [x] Ursprüngliche `Marlin/Configuration.h` gesichert.
+- [x] Ursprüngliche `Marlin/Configuration_adv.h` gesichert.
+- [x] Ursprüngliche `platformio.ini` gesichert.
+- [x] USB-Port identifiziert.
+- [x] LEVEL-Anschluss des Probe-Sensors durch Nutzer bestätigt.
+- [x] M503-Ausgabe dauerhaft in diesem Dokument (Abschnitt 5) abgelegt.
+- [x] Aktuellen Git-Status und Stand der aktiven Konfigurationsdateien geprüft.
+
+Noch offen:
+
+- [x] Original-Firmware-Datei beschaffen: 512-KB-Backup ab `0x08000000` per STM32-System-Bootloader/CH340 erstellt (`backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, 524288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106`).
+- [ ] Recovery-Möglichkeiten am Gerät verifizieren: Lesen über UART-System-Bootloader funktioniert; Schreib-/Restore-Weg, RDP-Option-Bytes und ST-Link/SWD noch nicht getestet.
+
+## Phase 1 – Aktive Konfiguration
+
+- [x] Geprüft, ob die Standard-X5SA-Vorlage kopiert wurde; Vorlage kontrolliert in die aktiven Dateien übernommen.
+- [x] `MOTHERBOARD` auf `BOARD_CHITU3D_V6` gesetzt.
+- [x] Mechanische Parameter des Standard-X5SA geprüft und gesetzt: CoreXY, 330 × 330 mm, Steps `{160,160,800,186}`, Max Feedrate/Accel aus M503, `Z_MAX_POS 380` (Nutzerwunsch), Bilinear-ABL 4×4, Probe-Offset `{-35,0,-0.90}`.
+- [x] V6-Pinbelegung geprüft; Probe-Pins/Homing konfiguriert (`Z_MIN_PROBE_PIN PG9`, `Z_STOP_PIN PG9`, `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN`, `FIX_MOUNTED_PROBE`, `Z_SAFE_HOMING`). Hardwaretest ausstehend.
+- [x] CoreXY-Einstellungen geprüft/aktiviert.
+- [ ] Thermistoren und Heizerausgänge elektrisch verifiziert (Konfiguration: `TEMP_SENSOR_0 1`, `TEMP_SENSOR_BED 1`, Thermal Protection aktiv; Hardwaretest ausstehend).
+- [ ] Display auf Hardware verifiziert (Konfiguration: `TFT_TRONXY_X5SA`, `TFT_COLOR_UI`, `TOUCH_SCREEN`; Build erfolgreich, Hardwaretest ausstehend).
+- [ ] SD-Karte und EEPROM auf Hardware verifiziert (in Konfiguration aktiviert, `EEPROM_AUTO_INIT`; Test ausstehend).
+- [ ] Runout-Sensor auf Hardware verifiziert (in Konfiguration aktiviert, `FIL_RUNOUT_STATE HIGH`; Pin laut Chitu-Header PA15).
+- [x] Originalwerte aus M503 mit der neuen Konfiguration verglichen; `JUNCTION_DEVIATION_MM` auf `0.01` (Original `M205 J0.01`) gesetzt und TMC-Timing auf 150 ns (Empfehlung Chitu V6) übernommen.
+
+## Phase 2 – Build ohne Upload
+
+- [x] `pio project config` ausgeführt.
+- [x] `pio run -e chitu_f103` ausgeführt.
+- [x] Compilerfehler und Warnungen untersucht (nur `REINIT_NOISY_LCD`-Hinweis).
+- [x] Build-Artefakte identifiziert (`update.cbd`, `firmware.elf`).
+- [x] Größe und Format des Firmware-Artefakts geprüft.
+- [x] Build-Ausgabe dokumentiert (Abschnitt 8 und 16).
+- [x] Sichergestellt, dass kein Upload stattgefunden hat.
+
+## Phase 3 – Update und Recovery
+
+- [x] Bootloader recherchiert (README: SD-Update mit `update.cbd`, manuelles Flashen obsolet).
+- [ ] SD-Update-Verfahren für CXY-V6-191017 am Gerät verifizieren (noch nicht durchgeführt).
+- [x] Bedeutung von `update.cbd` nachvollzogen (`chitu_crypt.py`).
+- [x] Verschlüsselung/Packaging nachvollzogen (`chitu_crypt.py`, 0x800-Byte-Blöcke, CRC).
+- [x] Flash-Offset und Bootloader-Bereich geprüft (App ab `0x08008800`, Bootloader-Bereich `0x08000000`–`0x080087FF`).
+- [x] Backup der Original-Firmware erstellt und per SHA256 geprüft; UART-System-Bootloader-Lesezugriff dokumentiert. Schreib-/Restore-Test bleibt offen.
+- [ ] Nutzer über Risiken und Ablauf informieren.
+- [ ] Ausdrückliche Freigabe einholen.
+
+## Phase 4 – Flashen und Inbetriebnahme
+
+Erst nach ausdrücklicher Freigabe:
+
+- [ ] Drucker mechanisch sichern.
+- [ ] Update nach verifiziertem Verfahren durchführen.
+- [ ] Bootvorgang prüfen.
+- [ ] Serielle Kommunikation prüfen.
+- [ ] Sensorwerte bei Raumtemperatur prüfen.
+- [ ] Endstops einzeln prüfen.
+- [ ] Probe-Signal im Stillstand prüfen.
+- [ ] Motoren mit kurzen, langsamen Bewegungen testen.
+- [ ] CoreXY-Richtungen prüfen.
+- [ ] Z-Homing erst nach bestätigter Probe-Funktion testen.
+- [ ] Heizbett und Hotend erst nach Sensorprüfung testen.
+- [ ] Lüfter prüfen.
+- [ ] Display prüfen.
+- [ ] SD-Karte prüfen.
+- [ ] Runout-Sensor prüfen.
+- [ ] ABL und Mesh testen.
+- [ ] Kalibrierung und EEPROM-Schreiben erst nach stabiler Funktion.
+
+---
+
+# 12. Befehle für die erste Console-Agent-Sitzung
+
+Der Agent soll zunächst nur lesen.
+
+## 12.1 Status
+
+```fish
+pwd
+git status --short --branch
+git describe --tags --always --dirty
+git diff -- platformio.ini Marlin/Configuration.h Marlin/Configuration_adv.h
+```
+
+## 12.2 Backups und Konfiguration
+
+```fish
+ls -l Marlin/Configuration.h
+ls -l Marlin/Configuration_adv.h
+ls -l Marlin/Configuration.h.backup-before-x5sa
+ls -l Marlin/Configuration_adv.h.backup-before-x5sa
+ls -l platformio.ini.before-tronxy-config
+```
+
+## 12.3 Board-Auswahl
+
+```fish
+grep -n 'MOTHERBOARD' Marlin/Configuration.h
+grep -n 'MOTHERBOARD' config/X5SA/Configuration.h
+grep -n 'MOTHERBOARD' "config/X5SA Pro/Configuration.h"
+```
+
+## 12.4 PlatformIO-Einstellungen
+
+```fish
+grep -n -E 'default_envs|monitor_speed' platformio.ini
+pio --version
+```
+
+## 12.5 V6-Pinheader
+
+```fish
+sed -n '1,240p' Marlin/src/pins/stm32f1/pins_CHITU3D_V6.h
+sed -n '1,260p' Marlin/src/pins/stm32f1/pins_CHITU3D_common.h
+```
+
+Dabei besonders auf Include-Reihenfolge und bedingte Definitionen achten.
+
+## 12.6 Probe-Konfiguration
+
+```fish
+grep -n -E 'Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN|USE_PROBE_FOR_Z_HOMING|Z_MIN_PROBE_PIN|Z_STOP_PIN|FIX_MOUNTED_PROBE' Marlin/Configuration.h
+```
+
+## 12.7 Display und serielle Ports
+
+```fish
+grep -n -E 'SERIAL_PORT|BAUDRATE|SERIAL_PORT_2|LCD|TFT|CR10|REPRAP|ULTIPANEL|BEEPER|NEOPIXEL' Marlin/Configuration.h Marlin/Configuration_adv.h
+```
+
+## 12.8 CoreXY und Mechanik
+
+```fish
+grep -n -E 'COREXY|X_BED_SIZE|Y_BED_SIZE|Z_MAX_POS|DEFAULT_AXIS_STEPS_PER_UNIT|DEFAULT_MAX_FEEDRATE|DEFAULT_MAX_ACCELERATION|DEFAULT_ACCELERATION|DEFAULT_RETRACT_ACCELERATION' Marlin/Configuration.h
+```
+
+## 12.9 PlatformIO-Konfiguration
+
+```fish
+pio project config
+```
+
+Ein tatsächlicher Build erst nach Prüfung der Konfiguration:
+
+```fish
+pio run -e chitu_f103
+```
+
+Das ist ein Build ohne Upload.
+
+---
+
+# 13. Konkrete Anweisungen für den Console-Agenten
+
+Die erste Aufgabe ist eine **rein lesende Bestandsaufnahme**.
+
+Der Agent soll folgende Fragen beantworten:
+
+1. Wurde die Standard-X5SA-Vorlage bereits in die aktiven Marlin-Dateien kopiert?
+2. Welches `MOTHERBOARD` ist aktuell aktiv?
+3. Ist `default_envs` in `platformio.ini` auf `chitu_f103` eingestellt?
+4. Welche Änderungen sind im Git-Status sichtbar?
+5. Welche untracked Dateien existieren?
+6. Sind alle Backups vorhanden?
+7. Wie unterscheiden sich die aktiven Konfigurationen von den Standard-X5SA-Vorlagen?
+8. Welche effektiven Werte ergeben sich für `Z_STOP_PIN` und `Z_MIN_PROBE_PIN` aus der tatsächlichen Include-Reihenfolge?
+9. Welche technischen Fragen verhindern derzeit einen sicheren Build?
+10. Welche Fragen verhindern später ein sicheres Flashen?
+
+Danach soll der Agent einen kurzen, priorisierten Vorschlag für die nächsten Schritte machen.
+
+Erst nach Bestätigung sollen Änderungen vorgenommen werden.
+
+Änderungen sollen klein sein und mit `git diff` kontrolliert werden.
+
+---
+
+# 14. Nicht erlaubte Aktionen ohne ausdrückliche Zustimmung
+
+- Firmware flashen.
+- Firmware hochladen.
+- `pio run -t upload`.
+- Bootloader überschreiben.
+- Bootloader löschen.
+- Flash-Speicher manipulieren.
+- Readout Protection verändern.
+- `M997` oder `M997.1` ausführen.
+- `M500` oder `M502` ausführen.
+- Unbekannte G-Code-Kommandos senden.
+- Probe-Homing oder Z-Homing ausführen, bevor die Pinbelegung geprüft ist.
+- Heiztests durchführen, bevor Thermistoren und Ausgänge geprüft sind.
+- Motorbewegungen ohne vorherige Prüfung der Konfiguration ausführen.
+- `git clean`, `git reset --hard`, `git checkout --` oder ähnliche destruktive Operationen ausführen.
+- Backups oder untracked Konfigurationsverzeichnisse löschen.
+- Die komplette Pro-Konfiguration ungeprüft übernehmen.
+
+---
+
+# 15. Aktueller Kurzstatus
+
+| Bereich | Status |
+|---|---|
+| Drucker | Standard-Tronxy-X5SA |
+| Mainboard | CXY-V6-191017 |
+| MCU | STM32F103ZET6 |
+| Versorgung | 24 V |
+| Bett | 330 × 330 mm |
+| Original-Firmware | Funktioniert |
+| Original-M115 | Ausgelesen |
+| Original-M503 | Ausgelesen |
+| USB-Seriell | Funktioniert |
+| Baudrate | 115200 |
+| LEVEL-Anschluss | Vom Nutzer bestätigt |
+| Standard-X5SA-Vorlage | Vorhanden |
+| X5SA-Pro-Vorlage | Vorhanden |
+| Aktive Konfiguration | Standard-X5SA-Basis + Chitu V6 + `TMC2209_STANDALONE` + Anpassungen (Abschnitt 16) |
+| PlatformIO-Umgebung | `chitu_f103` |
+| Build | Erfolgreich (`pio run -e chitu_f103`), `update.cbd` erzeugt |
+| Build-Artefakt | `.pio/build/chitu_f103/update.cbd`, 268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83` |
+| Display | Konfiguriert (`TFT_TRONXY_X5SA`, `TFT_COLOR_UI`, `TOUCH_SCREEN`), Hardwaretest ausstehend |
+| Probe-Pin/Homing | PG9 konfiguriert, Hardwaretest ausstehend |
+| SD-Update-Verfahren | Laut README dokumentiert (`update.cbd` auf SD), am Gerät noch nicht verifiziert |
+| Bootloader/Recovery | Original-Firmware-Backup erstellt und geprüft (`backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, SHA256 `892cf325...2a6106`); UART-System-Bootloader-Lesen getestet, Schreiben/Restore und SD-Update noch nicht verifiziert |
+| Firmware geflasht | Nein |
+
+## Wichtigste nächste Aktion
+
+1. Update-Weg ist festgelegt: SD-Karte mit `update.cbd` (weniger invasiv, nutzt originaler Chitu-Bootloader); manuelles Flashen über Jumper/ST-Link bleibt obsolet. USB-Seriell (CH340) ist kein Flash-Weg, dient aber als System-Bootloader-/Backup-Zugang.
+2. Original-Firmware-Backup ist erstellt; Jumper wieder in Normalstellung bringen (`V source` auf 5V, `BOOT`-Jumper zurück), SD-Karte vorbereiten und die noch offenen Hardware-Annahmen (Thermistoren, Endstops, Probe, Display) sowie die ausdrückliche Freigabe klären.
+3. Erst nach Freigabe flashen und schrittweise in Betrieb nehmen.
+
+**Es besteht derzeit keine Freigabe zum Flashen.**
+
+---
+
+# 16. Aktueller Projektstand (31.12.2026)
+
+## 16.1 Konfiguration
+
+Aktiv sind `Marlin/Configuration.h` und `Marlin/Configuration_adv.h` auf Basis von `config/X5SA/`. Gegenüber der Vorlage wurden gezielt angepasst:
+
+| Einstellung | Aktiver Wert | Quelle/Begründung |
+|---|---|---|
+| `MOTHERBOARD` | `BOARD_CHITU3D_V6` | CXY-V6-191017 |
+| `SERIAL_PORT` | 1 | X5SA-Vorlage |
+| `SERIAL_PORT_2` | 3 | X5SA-Vorlage; Hardwaretest ausstehend |
+| `BAUDRATE` | 115200 | Original-Firmware/CH340 |
+| `X/Y/Z/E0_DRIVER_TYPE` | `TMC2209_STANDALONE` | bestätigte TMC2226-SA; Marlin behandelt TMC2226 wie TMC2209 |
+| `MINIMUM_STEPPER_*_DIR_DELAY` / `PULSE_NS` | 150 / 150 / 150 | Empfehlung `config/X5SA Pro/README.md` für TMC auf Chitu V6; konservativ |
+| `DEFAULT_AXIS_STEPS_PER_UNIT` | `{ 160, 160, 800, 186 }` | Original-M503 |
+| `DEFAULT_MAX_FEEDRATE` | `{ 300, 300, 5, 25 }` | Original-M503/Vorlage |
+| `DEFAULT_MAX_ACCELERATION` | `{ 1500, 1500, 100, 5000 }` | Original-M503/Vorlage |
+| `DEFAULT_ACCELERATION` / `RETRACT` / `TRAVEL` | 1500 / 1500 / 1500 | Original-M503/Vorlage |
+| `NOZZLE_TO_PROBE_OFFSET` | `{ -35, 0, -0.90 }` | Original-M503 |
+| `Z_MIN_PROBE_PIN` | `PG9` | LEVEL-Anschluss/Ribbon-Pin 21 |
+| `Z_STOP_PIN` | `PG9` | überschreibt V6-Default `PA14` |
+| `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN` | aktiviert | Probe ersetzt Z_MIN; aktiviert automatisch `USE_PROBE_FOR_Z_HOMING` |
+| `FIX_MOUNTED_PROBE` | aktiviert | induktiver Sensor |
+| `Z_SAFE_HOMING` | aktiviert | Probing in Bettmitte |
+| `DEFAULT_KP` / `KI` / `KD` | 17.48 / 1.07 / 71.14 | Original-M503 |
+| `TEMP_SENSOR_0` / `TEMP_SENSOR_BED` | 1 / 1 | X5SA-Vorlage; elektrisch noch nicht verifiziert |
+| `X_BED_SIZE` / `Y_BED_SIZE` | 330 / 330 | Standard-X5SA |
+| `Z_MAX_POS` | 380 | Nutzerwunsch vom 31.12.2026 (Vorlage: 400) |
+| `COREXY` | aktiviert | Standard-X5SA |
+| `JUNCTION_DEVIATION_MM` | 0.01 | Original-M503 `M205 ... J0.01` (Vorlage: 0.013) |
+| `AUTO_BED_LEVELING_BILINEAR` | aktiviert, 4×4 | Standard-X5SA/Original-Mesh |
+| `INVERT_X_DIR` / `Y` / `Z` / `E0` | true / true / false / false | X5SA-Vorlage; Richtungen noch nicht am Gerät verifiziert |
+| `TFT_TRONXY_X5SA` / `TFT_COLOR_UI` / `TOUCH_SCREEN` | aktiviert | X5SA-Vorlage; Hardwaretest ausstehend |
+| `EEPROM_SETTINGS` / `EEPROM_AUTO_INIT` | aktiviert | X5SA-Vorlage; alte EEPROM-Daten ggf. inkompatibel |
+| `FILAMENT_RUNOUT_SENSOR` | aktiviert | Original-Firmware `M412 S1`; Pin laut Chitu-Header PA15, Hardwaretest ausstehend |
+
+Weitere aus der Vorlage aktive Punkte: `USE_CONTROLLER_FAN`, `E0_AUTO_FAN_PIN FAN2_PIN`, `BABYSTEPPING`, `BABYSTEP_ZPROBE_OFFSET`, `ADVANCED_PAUSE_FEATURE`, `LONG_FILENAME_HOST_SUPPORT`.
+
+Geklärte Punkte (31.12.2026):
+
+- **TMC-Timing:** `MINIMUM_STEPPER_POST_DIR_DELAY 150`, `MINIMUM_STEPPER_PRE_DIR_DELAY 150`, `MINIMUM_STEPPER_PULSE_NS 150` gesetzt (Empfehlung `config/X5SA Pro/README.md` für TMC auf Chitu V6; konservativer als die Marlin-Defaults 100 ns).
+- **Junction Deviation:** auf `0.01` gesetzt, passend zu Original-M503 `M205 ... J0.01`.
+- **Probe/Homing:** `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN` aktiviert laut Marlin-Kommentar automatisch `USE_PROBE_FOR_Z_HOMING`. Mit `Z_STOP_PIN PG9` und `Z_MIN_PROBE_PIN PG9` wird der `LEVEL`-Eingang (PG9) sowohl für Z-Homing als auch für das Probing verwendet. Vor dem ersten `G28`/`G29`: Signal im Stillstand über `M119` prüfen (Metall unter Sensor / Sensor auslösen, ohne Bewegung).
+- **Thermistoren:** Die Chitu-Pinheader/Kommentare nennen 4,7-kΩ-Pull-up an PA1 (Hotend) und PA0 (Bett); Marlin-Tabelle 1 (100k NTC, 4,7k Pull-up) ist damit plausibel. Nach dem Flash zuerst Raumtemperaturwerte über `M105` prüfen, bevor geheizt wird.
+- **Endstops/Runout:** X/Y/Z-Min-Hit-State `LOW`, Probe `LOW`, Runout `HIGH` (Chitu-Board hat Pull-ups); nach dem Flash über `M119` bzw. Sensorstatus prüfen, bevor Homing oder Extrusion erfolgen.
+- **EEPROM:** `EEPROM_SETTINGS` und `EEPROM_AUTO_INIT` aktiv; alte Chitu-EEPROM-Daten können inkompatibel sein und werden bei Bedarf automatisch neu initialisiert. Keine manuellen `M500`/`M502`-Befehle nötig.
+
+Noch zu prüfen/entscheiden:
+
+- `Z_MAX_POS 380` ist ein Nutzerwunsch; mechanische Maximalhöhe und sichere Z-Homing-Höhe am Gerät prüfen.
+- Extruder-Steps 186 stammen aus Original-M503; nicht mit Pro-Vorlage (764) überschreiben. Später kalibrieren.
+- Display/Touch, SD-Karte, Runout-Sensor, Endstops und Probe sind konfiguriert und kompilieren, müssen aber nach dem ersten Boot am Gerät geprüft werden.
+
+## 16.2 Build
+
+- Letzter Build: `pio run -e chitu_f103` am 31.12.2026, erfolgreich (16,35 s).
+- RAM: 52.916 / 65.536 Bytes (80,7 %)
+- Flash: 262.332 / 489.472 Bytes (53,6 %)
+- Warnung: `REINIT_NOISY_LCD is probably not required with your LCD controller model.`
+- Artefakt: `.pio/build/chitu_f103/update.cbd`, 268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83`.
+- Außerdem vorhanden: `.pio/build/chitu_f103/firmware.elf` (ELF ab `0x08008800`, Entry `0x08009a01`). `firmware.bin` wird nach der Verschlüsselung gelöscht.
+- Kein Upload, kein Flash.
+
+## 16.3 Update-/Recovery-Stand
+
+- **Bevorzugter Weg:** SD-Karte mit `update.cbd` im Wurzelverzeichnis (laut `config/X5SA/README.md` und `config/X5SA Pro/README.md`): Drucker aus, SD einsetzen, einschalten -> Beeps -> Marlin startet. Funktioniert laut README mit dem originalen Chitu-Bootloader; am Gerät noch nicht verifiziert.
+- **USB-Kabel:** Der USB-Anschluss ist ein CH340-Seriellwandler (`1a86:7523`, `/dev/ttyUSB0`), nicht der native STM32-Programmierport. `pio run -t upload` ist für `chitu_f103` nicht auf diesen seriellen Weg konfiguriert (Default-Protokoll der generischen Board-Definition: `stlink`). USB ist nach dem Flashen für serielle Kommunikation/Monitor geeignet, aber nicht als einfacher Flash-Weg.
+- **Manuelles Flashen (laut README, obsolet):** Gehäuse öffnen, Boot- und V-Source-Jumper umstecken, `firmware.bin` mit STM32CubeProgrammer/FLASHER-STM32 bei `0x08000000` schreiben. Überschreibt den Bootloader; aktueller Build erzeugt kein `firmware.bin` (wird nach `update.cbd` gelöscht).
+- **Backup (erledigt):** Vollständiges 512-KB-Backup ab `0x08000000` über den STM32-System-Bootloader per CH340/USB-Seriell gelesen (`BOOT`-Jumper entfernt, V-Source auf USB, 24 V getrennt). Datei: `backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, exakt 524288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106`; Prüfsummendatei `.sha256` vorhanden. Inhalt: Original-Firmware `Tronxy X5SA V6 330 TMC` / `Marlin bugfix-2.0.x (Feb 10 2021 18:22:13)`. Der vollständige Lesevorgang war ohne Änderung der Readout-Protection möglich; die RDP-Option-Bytes wurden nicht separat ausgelesen. Ein Schreib-/Restore-Test über den System-Bootloader steht noch aus.
+- **Offen:** Chitu-Bootloader-Version, SD-Update-Durchlauf, SWD-/ST-Link-Zugang und Schreib-/Restore-Test. Der erste Flash erfolgt weiterhin nur nach ausdrücklicher Freigabe.
+
+## 16.4 SD-Karten-Update: Vorbereitung
+
+1. **Backup/Recovery klären:** 512-KB-Backup der Original-Firmware ist erstellt und verifiziert (siehe 16.3). Jumper wieder in Normalstellung bringen: USB-Kabel abziehen, `BOOT`-Jumper wieder aufstecken, `V source` von USB zurück auf 5V stecken. 24-V-Netzteil bleibt bis zur eigentlichen Inbetriebnahme getrennt.
+2. **SD-Karte vorbereiten:** FAT32, `update.cbd` ins Wurzelverzeichnis kopieren. Keine anderen `update.cbd`/Update-Dateien auf der Karte lassen. Vorhandene Dateien nicht löschen; am besten eine separate/leere Karte verwenden.
+3. **Nicht während des Updates:** Drucker ausschalten, Karte einsetzen, einschalten. Während des Update-Vorgangs nicht ausschalten, keine Karte ziehen, keine Tasten drücken.
+4. **Nach dem Boot:** USB-Seriell (115200) verbinden; zuerst nur lesende Abfragen (`M115`, `M503`, `M119`, `M105`), keine EEPROM-Schreibbefehle (`M500`/`M502`) und kein `M997`.
+5. **Bei Problemen:** Wenn nach dem Einschalten keine Beeps/keine Reaktion erfolgen, ausschalten, Zustand notieren und nicht wiederholt ein-/ausschalten. Dann Backup/Recovery-Weg nutzen.
+
+## 16.5 Nächste Schritte (Vorschlag)
+
+1. Update-Weg ist festgelegt: SD-Karte mit `update.cbd` (weniger invasiv als manuelles Flashen). Das 512-KB-Backup der Original-Firmware ist erstellt und verifiziert.
+2. Jumper in Normalstellung zurücksetzen (`USB` abziehen, `BOOT` zurück, `V source` auf `5V`), SD-Karte mit `update.cbd` im Wurzelverzeichnis vorbereiten, Hardware-Annahmen prüfen und danach die ausdrückliche Freigabe zum Einlegen/Einschalten geben.
+3. Nach dem Flash: Bootvorgang/Display beobachten, serielle Kommunikation `M115`/`M503` prüfen, dann schrittweise Inbetriebnahme (Sensorwerte bei Raumtemperatur, Endstops/Probe im Stillstand, kurze langsame Bewegungen, Richtungen/CoreXY, Z-Homing erst nach bestätigter Probe, Heizen erst nach bestätigten Thermistoren).
+
+**Stand: Es wurde noch nichts geflasht. Der Drucker läuft weiterhin mit der Original-Firmware.**
