@@ -5,9 +5,9 @@
 
 **Dokumenttyp:** Technische Bestandsaufnahme, Projektplanung, Arbeitsanweisungen und Sicherheitsvorgaben.
 
-**Repository:** Offizielles Marlin-Repository, Branch `release-2.1.3`.
+**Repository:** Eigener Fork `https://github.com/GrigoriOH/Marlin.git` (`origin`), projektbezogener Branch `tronxy-x5sa-v6` auf Basis `release-2.1.3` (Tag `2.1.3`).
 
-**Wichtiger Hinweis:** Der Drucker funktioniert aktuell mit seiner Original-Firmware. Bis zum letzten Stand dieses Projekts (31.12.2026) wurde keine neue Firmware geflasht. Eine passende Marlin-Konfiguration wurde erstellt und erfolgreich gebaut (`update.cbd`), aber noch nicht installiert. Vor dem Flashen müssen Update-/Recovery-Weg und offene Punkte geklärt und ausdrücklich freigegeben werden.
+**Wichtiger Hinweis (Stand 31.12.2026):** Marlin 2.1.3 wurde am 31.12.2026 über die SD-Karte (`update.cbd`, originaler Chitu-Bootloader bleibt erhalten) erfolgreich geflasht. Der Drucker startet mit Marlin 2.1.3, Display/Touch/Menüs/Kalibrierung funktionieren. Bisher wurden nur lesende serielle Abfragen (`M115`, `M503`, `M105`, `M119`, `M114`) durchgeführt; keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle. Mehrere relevante Marlin-2.1.3-Bugs wurden per Cherry-Pick lokal behoben und gebaut: TFT-Keypad-Artefakt (`bc77fba7f9`), SDIO-Init auf STM32F1 (`4a20d485f0`), SDIO-Blocktransfers mit unausgerichtetem Puffer (`d8318a5c65`) und STM32-Stepper-Timerperioden (`e09a35de9c`). Dieser Fix-Stand ist gebaut, aber noch **nicht** geflasht und **nicht** gepusht. Die schrittweise Hardware-Inbetriebnahme (Endstops/Probe/Runout, Bewegungen, Heizen) ist noch offen.
 
 ---
 
@@ -21,7 +21,7 @@ Die Aufgabe ist nicht, möglichst schnell eine Firmware zu erzeugen, sondern ein
 
 1. **Niemals flashen**, bevor die Konfiguration, der Build, das Update-Verfahren und der Recovery-Pfad ausreichend geprüft wurden.
 2. Keinen Bootloader ersetzen oder verändern, sofern dies nicht nachweislich unvermeidbar und ausdrücklich genehmigt wurde.
-3. Das bevorzugte Update-Verfahren ist die SD-Karte. Ob und wie das bei diesem konkreten Board funktioniert, ist noch nicht abschließend geklärt.
+3. Das Update-Verfahren ist die SD-Karte mit `update.cbd` im Wurzelverzeichnis unter dem originalen Chitu-Bootloader. Dieses Verfahren hat am 31.12.2026 auf genau diesem Gerät erfolgreich funktioniert.
 4. Keine Firmware-Upload-Targets ausführen, insbesondere kein `pio run -t upload`.
 5. Keine unbekannten Hersteller-G-Code-Befehle ausführen.
 6. Keine EEPROM-Reset- oder Schreibbefehle wie `M502` oder `M500` ausführen.
@@ -42,7 +42,7 @@ Die Aufgabe ist nicht, möglichst schnell eine Firmware zu erzeugen, sondern ein
 17. Der Nutzer arbeitet mit **Fish Shell**. Befehle müssen Fish-kompatibel sein.
 18. Kommunikation mit dem Nutzer auf Deutsch.
 
-**Wichtigster Grundsatz:** Ein erfolgreicher Firmware-Build ist keine Freigabe zum Flashen.
+**Wichtigster Grundsatz:** Ein erfolgreicher Firmware-Build ist keine Freigabe zum Flashen. Jeder neue Flash (z. B. der TFT-Fix) erfolgt nur nach ausdrücklicher Freigabe durch den Nutzer. Der bereits durchgeführte SD-Flash am 31.12.2026 erfolgte auf ausdrückliche Veranlassung des Nutzers (Einschalten mit vorbereiteter SD-Karte); es wurde kein `pio upload` oder Bootloader-Eingriff durchgeführt.
 
 ---
 
@@ -194,6 +194,11 @@ Zusätzlich wurde eine Sicherung der ursprünglichen PlatformIO-Datei erstellt:
 
 Diese Dateien nicht überschreiben oder löschen.
 
+Weitere lokale Backups (nicht im Git, über `.git/info/exclude` ausgeblendet):
+
+- `backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin` (524.288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106`) plus `.sha256`.
+- `backups/sd_card_2026-12-31/` – vollständige Sicherung der alten SD-Karte (`/dev/sde1`, 7,4 GB) vor der Formatierung (ca. 140 MB, 15 Dateien, inklusive alter `update.cbd` mit 274.444 Bytes, SHA256 `c799f5b79ef5c2358b1d9ec58f4f7ee30ad9ee4535db266886899c59fa5d5143`). Dazu `backups/sd_card_2026-12-31.sha256` (alle Prüfsummen OK) und `backups/sd_card_2026-12-31.info.txt`.
+
 ## Stand der aktiven Konfiguration (31.12.2026)
 
 Die Standard-X5SA-Vorlage wurde kontrolliert in die aktiven Dateien übernommen:
@@ -202,8 +207,17 @@ Die Standard-X5SA-Vorlage wurde kontrolliert in die aktiven Dateien übernommen:
 - Die Backups `Marlin/Configuration.h.backup-before-x5sa`, `Marlin/Configuration_adv.h.backup-before-x5sa` und `platformio.ini.before-tronxy-config` sind unverändert erhalten.
 - Zusätzlich wurden die in Abschnitt 16 dokumentierten Hardwareanpassungen vorgenommen (Chitu V6, `TMC2209_STANDALONE` für TMC2226-SA, Steps, Probe-Offset/Pins, PID, `Z_MAX_POS 380`).
 - `platformio.ini`: `default_envs = chitu_f103`, `monitor_speed = 115200`.
-- Git-Status: `Marlin/Configuration.h`, `Marlin/Configuration_adv.h` und `platformio.ini` sind modifiziert; `config/X5SA/`, `config/X5SA Pro/`, die Backups und dieses Dokument sind untracked.
-- Der Build `pio run -e chitu_f103` war erfolgreich (siehe Abschnitt 8 und 16). Es wurde nichts hochgeladen und nichts geflasht.
+- Git-Status (Stand abends 31.12.2026): Arbeitsbaum sauber auf Branch `tronxy-x5sa-v6`.
+  - Commit `5791b6d13f` – `🔧 Add Tronxy X5SA V6 configuration and notes` (Basis-Konfiguration, 14 Dateien), auf `origin/tronxy-x5sa-v6` gepusht.
+  - Commit `bc77fba7f9` – `🐛 Clear stale TFT controls when switching keypad and slider modes (#29138)` (Cherry-Pick von Upstream `06661a2389`).
+  - Commit `4a20d485f0` – `🐛 Fix STM32F1 SDIO init at 36MHz (hsd.Init unset) (#29140)` (Cherry-Pick von `dcf9974a7b`).
+  - Commit `d8318a5c65` – `🐛 Fix SDIO block transfers with a misaligned buffer (#29003)` (Cherry-Pick von `b4fdd5f76e`).
+  - Commit `e09a35de9c` – `🐛 Correct STM32 stepper timer periods (#29178)` (Cherry-Pick von `57e0a809e8`).
+  - Alle vier Commits sind lokal vorhanden, **noch nicht gepusht** (`origin/tronxy-x5sa-v6` liegt 4 Commits zurück).
+  - Zwei weitere UI-Fixes (`55198348cf` Menü-Rundung negativer Werte, `bc3f41e746` Menü-Redraw nach Klick) wurden geprüft, aber wegen Konflikten mit dem 2.1.3-Stand nicht übernommen.
+  - `config/X5SA/` und `config/X5SA Pro/` bleiben als untracked Referenzvorlagen erhalten. Backups (`backups/`, `*.backup-*`, `platformio.ini.before-tronxy-config`) bleiben lokal; `backups/` ist über `.git/info/exclude` ausgeschlossen und nicht im öffentlichen Repo.
+- Build `pio run -e chitu_f103` erfolgreich (siehe Abschnitt 8 und 16). Kein Upload-Target, kein Bootloader-Eingriff.
+- SD-Flash am 31.12.2026 auf ausdrückliche Veranlassung des Nutzers erfolgreich durchgeführt (siehe Abschnitt 16.3/16.4). Aktuell läuft die Firmware mit SHA256 `9223319e...474e83`; der neue Fix-Build `5061a459...d042223` ist noch nicht geflasht.
 
 Die aktiven Dateien nicht blind erneut aus der Vorlage kopieren, da sonst die dokumentierten Hardwareanpassungen verloren gehen.
 
@@ -677,8 +691,11 @@ Nach der Konfigurationsumstellung:
 - ELF-Einstiegspunkt `0x08009a01`; `.isr_vector`/`.text` liegen ab `0x08008800` (Bootloader-Offset `0x8800`).
 - `firmware.bin` wird von `chitu_crypt.py` nach dem Verschlüsseln gelöscht. Vorhanden sind:
   - `.pio/build/chitu_f103/firmware.elf`
-  - `.pio/build/chitu_f103/update.cbd` (268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83`, Stand 31.12.2026 13:09)
-- Es wurde **nichts hochgeladen und nichts geflasht**.
+  - `.pio/build/chitu_f103/update.cbd` (268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83`, Stand 31.12.2026 13:09) – **diese Firmware wurde per SD erfolgreich geflasht**.
+- Nach Übernahme der Upstream-Fixes `06661a2389`, `dcf9974a7b`, `b4fdd5f76e` und `57e0a809e8` (Cherry-Picks `bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) erneut gebaut:
+  - `pio run -e chitu_f103` erfolgreich (31.12.2026 14:22), RAM 52.916 / 65.536 Bytes (80,7 %), Flash 262.380 / 489.472 Bytes (53,6 %).
+  - Neues `.pio/build/chitu_f103/update.cbd` (268.300 Bytes, SHA256 `5061a459f529bc3cf1c1fd4bd90ff6c2daa8da2cad2cb5a27a8653ac8d042223`) – **noch nicht geflasht**.
+- Es wurde **kein Upload-Target ausgeführt** (`pio run -t upload` o. ä.); der Flash erfolgte ausschließlich durch den Nutzer per SD-Karte mit dem Original-Bootloader.
 
 ## Build-Schritte
 
@@ -728,6 +745,20 @@ Bereits erfolgreich verwendete harmlose Leseabfragen:
 
 - `M115`
 - `M503`
+- `M105`
+- `M119`
+- `M114`
+
+Serieller Zugriff nach Neustart/Reconnect: Der Nutzer ist nicht in Gruppe `uucp`, daher jeweils `sudo chmod a+rw /dev/ttyUSB0` (oder Zugriff mit `sudo`). Beim Öffnen des Ports kann die erste Zeile verloren gehen bzw. `echo:Unknown command: ""` erscheinen; erneutes Senden z. B. von `M115` funktioniert zuverlässig.
+
+### Prüfwerte nach dem Flash (Marlin 2.1.3, 31.12.2026, nur lesend)
+
+- `M115`: `FIRMWARE_NAME:Marlin 2.1.3 (Dec 31 2026 13:09:35)`, `MACHINE_TYPE:Tronxy X5SA`, `KINEMATICS:COREXYCartesian`; Features u. a. `EEPROM`, `SDCARD`, `Z_PROBE`, `AUTOLEVEL`, `RUNOUT`, `THERMAL_PROTECTION`.
+- `M503`: Steps `X160 Y160 Z800 E186`; Max Feedrate `X300 Y300 Z5 E25`; Max Accel `X1500 Y1500 Z100 E5000`; `M204 P1500 R1500 T1500`; Junction Deviation `J0.01`; Probe-Offset `X-35 Y0 Z-0.90`; PID `17.48/1.07/71.14`; `M412 S1`; `M420 S0`.
+- `M105`: `T:20.55 /0.00 B:21.51 /0.00 @:0 B@:0` – plausible Raumtemperatur, Heizungen aus.
+- `M119`: `x_min: open`, `y_min: open`, `z_min: open`, `filament: TRIGGERED` – noch zu deuten (kein Filament eingelegt vs. Sensorzustand/Pull-up); vor Extrusion klären.
+- `M114`: `X:0.00 Y:0.00 Z:0.00 E:0.00`.
+- Seit dem Flash: **keine Bewegungen, kein Homing/Probing, kein Heizen, keine EEPROM-Schreibbefehle** am Gerät ausgeführt.
 
 Nicht verwenden:
 
@@ -813,7 +844,9 @@ Daher nicht annehmen, dass die Definition automatisch für das V6-Board passt.
 
 Wenn das Originaldisplay nicht unterstützt wird, vor einer Änderung mit dem Nutzer sprechen.
 
-**Stand 31.12.2026:** Die aktive X5SA-Konfiguration aktiviert `TFT_TRONXY_X5SA`, `TFT_COLOR_UI` und `TOUCH_SCREEN`; die Chitu-Pinheader definieren die FSMC-/Touch-Pins unter `HAS_FSMC_TFT`. Der Build kompiliert damit erfolgreich. Ein Test auf echter Hardware (Bild, Touch, Kalibrierung) steht noch aus.
+**Stand 31.12.2026 (nach Flash):** Die aktive X5SA-Konfiguration aktiviert `TFT_TRONXY_X5SA`, `TFT_COLOR_UI` und `TOUCH_SCREEN`; die Chitu-Pinheader definieren die FSMC-/Touch-Pins unter `HAS_FSMC_TFT`. Nach dem SD-Flash funktionieren Display, Touch, Menüs und Kalibrierung laut Nutzer.
+
+**Gefundener Darstellungsfehler (TFT_COLOR_UI):** Beim Einstellen der Lüftergeschwindigkeit bleibt ein Artefakt des Nummernpad-Overlays sichtbar, bis ein anderer Button geklickt wird. Ursache ist ein bekannter Upstream-Bug in Marlin 2.1.3: `switchKeypad()` leert beim Umschalten zwischen Slider- und Keypad-Ansicht die alten Touch-/Zeichenbereiche nicht vollständig. Upstream-Fix `06661a2389` (`🐛 Clear stale TFT controls when switching keypad and slider modes (#29138)`) wurde als Cherry-Pick `bc77fba7f9` auf `tronxy-x5sa-v6` übernommen. Zusammen mit den SDIO-/Timer-Fixes gebaut (SHA256 `5061a459...d042223`), **noch nicht geflasht und nicht gepusht**. Der Fehler ist rein kosmetisch.
 
 ## 10.5 SD-Karte
 
@@ -894,7 +927,7 @@ Keine Readout-Unprotect-Operation durchführen.
 Recherche in den vorhandenen Projektunterlagen (`config/X5SA/README.md`, `config/X5SA Pro/README.md`, `buildroot/share/PlatformIO/scripts/chitu_crypt.py`, `ini/stm32f1.ini`):
 
 - **SD-Karten-Update ist das vorgesehene Verfahren für Chitu-Boards:** `update.cbd` in das Wurzelverzeichnis der SD-Karte kopieren, Drucker ausschalten, SD-Karte einsetzen, einschalten. Laut README ertönen Beeps, danach startet Marlin. Das Chitu-Bootloader-Verfahren erwartet genau dieses von `chitu_crypt.py` erzeugte verschlüsselte `update.cbd`.
-- **Voraussetzung laut README:** Das SD-Update funktioniert mit dem originalen Chitu-Bootloader. Wurde das Board früher bereits "old way" (manuell bei `0x08000000`) geflasht, muss zuerst das Chitu-Backup zurückgespielt werden. Auf diesem Drucker wurde noch nie manuell geflasht; die Original-Firmware läuft weiterhin. Das muss vor dem ersten Update aber am Gerät bestätigt werden.
+- **Voraussetzung laut README:** Das SD-Update funktioniert mit dem originalen Chitu-Bootloader. Wurde das Board früher bereits "old way" (manuell bei `0x08000000`) geflasht, muss zuerst das Chitu-Backup zurückgespielt werden. Auf diesem Drucker wurde noch nie manuell geflasht; der SD-Flash am 31.12.2026 lief erfolgreich mit dem originalen Chitu-Bootloader durch und Marlin 2.1.3 startet.
 - **USB-Kabel ist kein einfacher Flash-Weg:** Der USB-Anschluss ist über einen CH340 USB-Seriell-Wandler angebunden (`1a86:7523`). Die PlatformIO-Umgebung `chitu_f103` definiert keinen Upload über diesen seriellen Port; die generische Board-Definition `genericSTM32F103ZE` hat als Default-Upload-Protokoll `stlink`. Ein `pio run -t upload` würde daher nicht den CH340-Seriellweg verwenden und ist nicht als Update-Verfahren vorgesehen.
 - **Manuelles Flashen (laut README, als obsolet markiert):** Gehäuse öffnen, "boot"-Jumper entfernen, "V source"-Jumper von 5V auf USB umstecken, mit STM32CubeProgrammer/FLASHER-STM32 `firmware.bin` bei `0x08000000` flashen. Das überschreibt den Bootloader und ist invasiver. Außerdem wird `firmware.bin` vom aktuellen Build-Skript nach Erzeugung von `update.cbd` gelöscht.
 - **Backup erstellt (31.12.2026):** Vollständiges 512-KB-Backup ab `0x08000000` über den STM32-System-Bootloader per CH340/USB-Seriell gelesen (`BOOT`-Jumper entfernt, V-Source auf USB, 24 V getrennt). Datei: `backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, exakt 524288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106` (Prüfsummendatei `.sha256` vorhanden). Inhalt enthält die Original-Firmware `Tronxy X5SA V6 330 TMC` / `Marlin bugfix-2.0.x (Feb 10 2021 18:22:13)`. Der vollständige Lesevorgang war möglich, ohne die Readout-Protection zu verändern; die genauen RDP-Option-Bytes wurden nicht separat ausgelesen.
@@ -954,35 +987,36 @@ Noch offen:
 ## Phase 3 – Update und Recovery
 
 - [x] Bootloader recherchiert (README: SD-Update mit `update.cbd`, manuelles Flashen obsolet).
-- [ ] SD-Update-Verfahren für CXY-V6-191017 am Gerät verifizieren (noch nicht durchgeführt).
+- [x] SD-Update-Verfahren für CXY-V6-191017 am Gerät verifiziert: SD-Karte mit `update.cbd` im Wurzelverzeichnis, Drucker aus/ein -> Flash erfolgreich, Marlin 2.1.3 startet.
 - [x] Bedeutung von `update.cbd` nachvollzogen (`chitu_crypt.py`).
 - [x] Verschlüsselung/Packaging nachvollzogen (`chitu_crypt.py`, 0x800-Byte-Blöcke, CRC).
 - [x] Flash-Offset und Bootloader-Bereich geprüft (App ab `0x08008800`, Bootloader-Bereich `0x08000000`–`0x080087FF`).
 - [x] Backup der Original-Firmware erstellt und per SHA256 geprüft; UART-System-Bootloader-Lesezugriff dokumentiert. Schreib-/Restore-Test bleibt offen.
-- [ ] Nutzer über Risiken und Ablauf informieren.
-- [ ] Ausdrückliche Freigabe einholen.
+- [x] SD-Karte vor Update vollständig lokal gesichert (`backups/sd_card_2026-12-31/`), FAT32 formatiert, nur neue `update.cbd` kopiert und Prüfsumme verifiziert.
+- [x] Nutzer über Risiken und Ablauf informiert; ausdrückliche Veranlassung/Freigabe für den SD-Flash durch Einschalten mit eingelegter Karte.
 
 ## Phase 4 – Flashen und Inbetriebnahme
 
-Erst nach ausdrücklicher Freigabe:
+Firmware-Flash am 31.12.2026 erfolgt (kein `pio upload`, originaler Bootloader erhalten). Inbetriebnahme läuft schrittweise:
 
 - [ ] Drucker mechanisch sichern.
-- [ ] Update nach verifiziertem Verfahren durchführen.
-- [ ] Bootvorgang prüfen.
-- [ ] Serielle Kommunikation prüfen.
-- [ ] Sensorwerte bei Raumtemperatur prüfen.
-- [ ] Endstops einzeln prüfen.
-- [ ] Probe-Signal im Stillstand prüfen.
+- [x] Update nach verifiziertem Verfahren durchführen (SD-Karte, `update.cbd`, SHA256 `9223319e...474e83`).
+- [x] Bootvorgang prüfen (Marlin 2.1.3 startet; Display/Touch/Menüs/Kalibrierung funktionieren).
+- [x] Serielle Kommunikation prüfen (`M115`, `M503`, `M105`, `M119`, `M114`).
+- [x] Sensorwerte bei Raumtemperatur prüfen (`M105`: T 20,55 °C / B 21,51 °C, Heizung aus).
+- [ ] Endstops einzeln per Hand auslösen und mit `M119` prüfen (x_min/y_min/z_min aktuell `open`).
+- [ ] Probe-Signal im Stillstand prüfen (Metall unter Sensor / Sensor auslösen, `M119`; aktuell z_min `open`).
+- [ ] Runout-Sensor prüfen (`M119` meldet aktuell `filament: TRIGGERED`; Zustand mit/ohne Filament klären).
 - [ ] Motoren mit kurzen, langsamen Bewegungen testen.
 - [ ] CoreXY-Richtungen prüfen.
 - [ ] Z-Homing erst nach bestätigter Probe-Funktion testen.
 - [ ] Heizbett und Hotend erst nach Sensorprüfung testen.
 - [ ] Lüfter prüfen.
-- [ ] Display prüfen.
-- [ ] SD-Karte prüfen.
-- [ ] Runout-Sensor prüfen.
+- [x] Display prüfen (funktioniert; kosmetischer Keypad-Artefakt-Bug identifiziert, Fix-Sammlung gebaut, noch nicht geflasht).
+- [ ] SD-Karte prüfen (Dateizugriff auf Marlin-Seite noch nicht getestet).
 - [ ] ABL und Mesh testen.
 - [ ] Kalibrierung und EEPROM-Schreiben erst nach stabiler Funktion.
+- [ ] Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) nach Freigabe per SD flashen.
 
 ---
 
@@ -1133,20 +1167,23 @@ Erst nach Bestätigung sollen Änderungen vorgenommen werden.
 | Aktive Konfiguration | Standard-X5SA-Basis + Chitu V6 + `TMC2209_STANDALONE` + Anpassungen (Abschnitt 16) |
 | PlatformIO-Umgebung | `chitu_f103` |
 | Build | Erfolgreich (`pio run -e chitu_f103`), `update.cbd` erzeugt |
-| Build-Artefakt | `.pio/build/chitu_f103/update.cbd`, 268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83` |
-| Display | Konfiguriert (`TFT_TRONXY_X5SA`, `TFT_COLOR_UI`, `TOUCH_SCREEN`), Hardwaretest ausstehend |
+| Geflashte Firmware | Marlin 2.1.3 (Build 31.12.2026 13:09:35), SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83` – per SD erfolgreich geflasht |
+| Neuer lokaler Build | Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`), SHA256 `5061a459f529bc3cf1c1fd4bd90ff6c2daa8da2cad2cb5a27a8653ac8d042223`, noch **nicht geflasht** |
+| Display | Funktioniert (Bild, Touch, Menüs, Kalibrierung); kosmetischer Keypad-Artefakt-Bug im `TFT_COLOR_UI`, Upstream-Fix lokal übernommen und gebaut, Flash ausstehend |
+| Serielle Abfragen nach Flash | `M115`, `M503`, `M105`, `M119`, `M114` plausibel; Raumtemperatur 20,55/21,51 °C; X/Y/Z-Min `open`; `filament: TRIGGERED` noch zu deuten |
 | Probe-Pin/Homing | PG9 konfiguriert, Hardwaretest ausstehend |
-| SD-Update-Verfahren | Laut README dokumentiert (`update.cbd` auf SD), am Gerät noch nicht verifiziert |
-| Bootloader/Recovery | Original-Firmware-Backup erstellt und geprüft (`backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, SHA256 `892cf325...2a6106`); UART-System-Bootloader-Lesen getestet, Schreiben/Restore und SD-Update noch nicht verifiziert |
-| Firmware geflasht | Nein |
+| SD-Update-Verfahren | Am Gerät erfolgreich verifiziert (Original-Bootloader erhalten, nur `update.cbd` auf SD) |
+| Bootloader/Recovery | Original-Firmware-Backup (`backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, SHA256 `892cf325...2a6106`) und SD-Backup (`backups/sd_card_2026-12-31/`) erstellt und geprüft; UART-System-Bootloader-Lesen getestet, Schreiben/Restore und SWD/ST-Link noch nicht getestet |
+| Firmware geflasht | Ja (SD-Flash am 31.12.2026 auf Veranlassung des Nutzers) |
 
-## Wichtigste nächste Aktion
+## Wichtigste nächste Aktionen
 
-1. Update-Weg ist festgelegt: SD-Karte mit `update.cbd` (weniger invasiv, nutzt originaler Chitu-Bootloader); manuelles Flashen über Jumper/ST-Link bleibt obsolet. USB-Seriell (CH340) ist kein Flash-Weg, dient aber als System-Bootloader-/Backup-Zugang.
-2. Original-Firmware-Backup ist erstellt; Jumper wieder in Normalstellung bringen (`V source` auf 5V, `BOOT`-Jumper zurück), SD-Karte vorbereiten und die noch offenen Hardware-Annahmen (Thermistoren, Endstops, Probe, Display) sowie die ausdrückliche Freigabe klären.
-3. Erst nach Freigabe flashen und schrittweise in Betrieb nehmen.
+1. **Weitere Fehler suchen/prüfen:** TFT-Verhalten beobachten (Keypad-Artefakt durch Fix `bc77fba7f9` adressiert, noch nicht geflasht); SDIO- und Stepper-Timer-Fixes sind für unser Board relevant und im neuen Build enthalten. Vor jeder Code-/Konfigänderung Nutzer informieren, bauen und nur mit Freigabe per SD flashen.
+2. **Hardware-Inbetriebnahme ohne Bewegung/Heizen:** X/Y-Endstops und Probe im Stillstand per Hand auslösen und mit `M119` prüfen; Runout-Sensor mit/ohne Filament prüfen; SD-Kartenzugriff testen.
+3. **Erst danach vorsichtig testen:** kurze langsame Bewegungen, Achsrichtungen/CoreXY, Extruder-Steps 186, Z-Homing/ABL erst nach bestätigter Probe, Heizen erst nach bestätigten Thermistoren.
+4. **Offene Betriebs-/Recovery-Punkte:** mechanische Z-Höhe 380 und sichere Homing-Höhe prüfen, Schreib-/Restore-Weg über System-Bootloader testen, Fix-Sammlung nach Freigabe flashen und Commits nach `origin` pushen.
 
-**Es besteht derzeit keine Freigabe zum Flashen.**
+**Kein neuer Flash ohne ausdrückliche Freigabe. Der laufende Betrieb ist nur lesend/schrittweise freigegeben.**
 
 ---
 
@@ -1175,7 +1212,7 @@ Aktiv sind `Marlin/Configuration.h` und `Marlin/Configuration_adv.h` auf Basis v
 | `FIX_MOUNTED_PROBE` | aktiviert | induktiver Sensor |
 | `Z_SAFE_HOMING` | aktiviert | Probing in Bettmitte |
 | `DEFAULT_KP` / `KI` / `KD` | 17.48 / 1.07 / 71.14 | Original-M503 |
-| `TEMP_SENSOR_0` / `TEMP_SENSOR_BED` | 1 / 1 | X5SA-Vorlage; elektrisch noch nicht verifiziert |
+| `TEMP_SENSOR_0` / `TEMP_SENSOR_BED` | 1 / 1 | X5SA-Vorlage; Raumtemperaturwerte nach Flash plausibel (M105), Heiztest ausstehend |
 | `X_BED_SIZE` / `Y_BED_SIZE` | 330 / 330 | Standard-X5SA |
 | `Z_MAX_POS` | 380 | Nutzerwunsch vom 31.12.2026 (Vorlage: 400) |
 | `COREXY` | aktiviert | Standard-X5SA |
@@ -1201,38 +1238,90 @@ Noch zu prüfen/entscheiden:
 
 - `Z_MAX_POS 380` ist ein Nutzerwunsch; mechanische Maximalhöhe und sichere Z-Homing-Höhe am Gerät prüfen.
 - Extruder-Steps 186 stammen aus Original-M503; nicht mit Pro-Vorlage (764) überschreiben. Später kalibrieren.
-- Display/Touch, SD-Karte, Runout-Sensor, Endstops und Probe sind konfiguriert und kompilieren, müssen aber nach dem ersten Boot am Gerät geprüft werden.
+- Display/Touch funktionieren nach dem Flash grundsätzlich; SD-Karte, Runout-Sensor, Endstops und Probe sind konfiguriert und müssen noch am Gerät geprüft werden.
+- **Weitere gefundene Marlin-2.1.3-Bugs (behoben, noch nicht geflasht):**
+  - TFT-Darstellungsfehler (Nummernpad-Overlay beim Lüfterwert): Upstream-Fix `06661a2389` als Cherry-Pick `bc77fba7f9`.
+  - SDIO-Init auf STM32F1 (`ONBOARD_SDIO`): Upstream-Fix `dcf9974a7b` als Cherry-Pick `4a20d485f0`; verhindert uninitialisierte `hsd.Init`/36-MHz-Init.
+  - SDIO-Blocktransfers mit nicht ausgerichtetem Puffer: Upstream-Fix `b4fdd5f76e` als Cherry-Pick `d8318a5c65`.
+  - STM32-Stepper-Timerperioden/Rundung: Upstream-Fix `57e0a809e8` als Cherry-Pick `e09a35de9c`.
+  - Geprüft, aber wegen Konflikten mit 2.1.3 nicht übernommen: `55198348cf` (Menü-Rundung negativer Werte), `bc3f41e746` (Menü-Redraw nach Klick).
+- Post-Flash-Prüfwerte: siehe Abschnitt 9.
 
 ## 16.2 Build
 
-- Letzter Build: `pio run -e chitu_f103` am 31.12.2026, erfolgreich (16,35 s).
+**Build 1 (Basis-Konfiguration, geflasht):**
+
+- `pio run -e chitu_f103` am 31.12.2026, erfolgreich (16,35 s).
 - RAM: 52.916 / 65.536 Bytes (80,7 %)
 - Flash: 262.332 / 489.472 Bytes (53,6 %)
 - Warnung: `REINIT_NOISY_LCD is probably not required with your LCD controller model.`
 - Artefakt: `.pio/build/chitu_f103/update.cbd`, 268.300 Bytes, SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83`.
 - Außerdem vorhanden: `.pio/build/chitu_f103/firmware.elf` (ELF ab `0x08008800`, Entry `0x08009a01`). `firmware.bin` wird nach der Verschlüsselung gelöscht.
-- Kein Upload, kein Flash.
+- **Diese Firmware wurde per SD geflasht und läuft auf dem Drucker** (`M115`: `Marlin 2.1.3 (Dec 31 2026 13:09:35)`).
+
+**Build 2 (Fix-Sammlung `bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`, noch nicht geflasht):**
+
+- `pio run -e chitu_f103` am 31.12.2026 14:22, erfolgreich (7,78 s).
+- RAM: 52.916 / 65.536 Bytes (80,7 %); Flash: 262.380 / 489.472 Bytes (53,6 %).
+- Warnung unverändert: `REINIT_NOISY_LCD is probably not required with your LCD controller model.`
+- Artefakt: `.pio/build/chitu_f103/update.cbd`, 268.300 Bytes, SHA256 `5061a459f529bc3cf1c1fd4bd90ff6c2daa8da2cad2cb5a27a8653ac8d042223`.
+- Kein Upload-Target ausgeführt; Flash nur nach ausdrücklicher Freigabe per SD.
 
 ## 16.3 Update-/Recovery-Stand
 
-- **Bevorzugter Weg:** SD-Karte mit `update.cbd` im Wurzelverzeichnis (laut `config/X5SA/README.md` und `config/X5SA Pro/README.md`): Drucker aus, SD einsetzen, einschalten -> Beeps -> Marlin startet. Funktioniert laut README mit dem originalen Chitu-Bootloader; am Gerät noch nicht verifiziert.
+- **Verifizierter Weg:** SD-Karte mit `update.cbd` im Wurzelverzeichnis (laut `config/X5SA/README.md` und `config/X5SA Pro/README.md`): Drucker aus, SD einsetzen, einschalten -> Beeps -> Marlin startet. Funktioniert mit dem originalen Chitu-Bootloader; am 31.12.2026 auf diesem Gerät erfolgreich durchgeführt.
 - **USB-Kabel:** Der USB-Anschluss ist ein CH340-Seriellwandler (`1a86:7523`, `/dev/ttyUSB0`), nicht der native STM32-Programmierport. `pio run -t upload` ist für `chitu_f103` nicht auf diesen seriellen Weg konfiguriert (Default-Protokoll der generischen Board-Definition: `stlink`). USB ist nach dem Flashen für serielle Kommunikation/Monitor geeignet, aber nicht als einfacher Flash-Weg.
 - **Manuelles Flashen (laut README, obsolet):** Gehäuse öffnen, Boot- und V-Source-Jumper umstecken, `firmware.bin` mit STM32CubeProgrammer/FLASHER-STM32 bei `0x08000000` schreiben. Überschreibt den Bootloader; aktueller Build erzeugt kein `firmware.bin` (wird nach `update.cbd` gelöscht).
 - **Backup (erledigt):** Vollständiges 512-KB-Backup ab `0x08000000` über den STM32-System-Bootloader per CH340/USB-Seriell gelesen (`BOOT`-Jumper entfernt, V-Source auf USB, 24 V getrennt). Datei: `backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, exakt 524288 Bytes, SHA256 `892cf32535437df4256e5422f1308bbc395366685ab6ad9786aedc4a3c2a6106`; Prüfsummendatei `.sha256` vorhanden. Inhalt: Original-Firmware `Tronxy X5SA V6 330 TMC` / `Marlin bugfix-2.0.x (Feb 10 2021 18:22:13)`. Der vollständige Lesevorgang war ohne Änderung der Readout-Protection möglich; die RDP-Option-Bytes wurden nicht separat ausgelesen. Ein Schreib-/Restore-Test über den System-Bootloader steht noch aus.
-- **Offen:** Chitu-Bootloader-Version, SD-Update-Durchlauf, SWD-/ST-Link-Zugang und Schreib-/Restore-Test. Der erste Flash erfolgt weiterhin nur nach ausdrücklicher Freigabe.
+- **SD-Update erfolgreich (31.12.2026):** Die SD-Karte wurde vorher vollständig nach `backups/sd_card_2026-12-31/` gesichert, auf FAT32 (Label `TRONXY_X5SA`, UUID `3471-E17C`) formatiert und ausschließlich mit dem neuen `update.cbd` (SHA256 `9223319e...474e83`) im Wurzelverzeichnis beschrieben. Der Nutzer hat die Karte eingelegt und den Drucker eingeschaltet; der Flash lief erfolgreich durch, Marlin 2.1.3 startet, der originale Chitu-Bootloader bleibt erhalten. `M115` bestätigt Marlin 2.1.3 / Tronxy X5SA / COREXYCartesian. Die alte `update.cbd` und alle alten SD-Dateien liegen nur noch im lokalen Backup.
+- **Offen:** genaue Chitu-Bootloader-Version, SWD-/ST-Link-Zugang und Schreib-/Restore-Test über den System-Bootloader (nur Lesen wurde getestet). Jeder weitere Flash (z. B. Fix-Sammlung) nur nach ausdrücklicher Freigabe.
 
-## 16.4 SD-Karten-Update: Vorbereitung
+## 16.4 SD-Karten-Update: durchgeführt (31.12.2026)
 
-1. **Backup/Recovery klären:** 512-KB-Backup der Original-Firmware ist erstellt und verifiziert (siehe 16.3). Jumper wieder in Normalstellung bringen: USB-Kabel abziehen, `BOOT`-Jumper wieder aufstecken, `V source` von USB zurück auf 5V stecken. 24-V-Netzteil bleibt bis zur eigentlichen Inbetriebnahme getrennt.
-2. **SD-Karte vorbereiten:** FAT32, `update.cbd` ins Wurzelverzeichnis kopieren. Keine anderen `update.cbd`/Update-Dateien auf der Karte lassen. Vorhandene Dateien nicht löschen; am besten eine separate/leere Karte verwenden.
-3. **Nicht während des Updates:** Drucker ausschalten, Karte einsetzen, einschalten. Während des Update-Vorgangs nicht ausschalten, keine Karte ziehen, keine Tasten drücken.
-4. **Nach dem Boot:** USB-Seriell (115200) verbinden; zuerst nur lesende Abfragen (`M115`, `M503`, `M119`, `M105`), keine EEPROM-Schreibbefehle (`M500`/`M502`) und kein `M997`.
-5. **Bei Problemen:** Wenn nach dem Einschalten keine Beeps/keine Reaktion erfolgen, ausschalten, Zustand notieren und nicht wiederholt ein-/ausschalten. Dann Backup/Recovery-Weg nutzen.
+1. **Backup/Recovery erledigt:** 512-KB-Backup der Original-Firmware erstellt und verifiziert (siehe 16.3); Jumper in Normalstellung gebracht (`BOOT` gesteckt, `V source` auf 5V, USB nur für seriellen Betrieb).
+2. **SD-Karte gesichert und vorbereitet:** `/dev/sde1` (7,4 GB) vollständig nach `backups/sd_card_2026-12-31/` gesichert (ca. 140 MB, 15 Dateien inkl. alter `update.cbd` 274.444 Bytes, SHA256 `c799f5b79ef5c2358b1d9ec58f4f7ee30ad9ee4535db266886899c59fa5d5143`); Prüfsummen in `backups/sd_card_2026-12-31.sha256` alle OK, Infos in `backups/sd_card_2026-12-31.info.txt`. Karte auf FAT32 formatiert (Label `TRONXY_X5SA`, UUID `3471-E17C`), ausschließlich neue `update.cbd` (SHA256 `9223319e...474e83`) ins Wurzelverzeichnis kopiert, Prüfsumme verifiziert, sauber ausgehängt.
+3. **Flash durchgeführt:** Der Nutzer hat die Karte eingelegt und den Drucker eingeschaltet (ausdrücklich veranlasst); Flash lief erfolgreich durch, Marlin 2.1.3 startet, Original-Bootloader bleibt erhalten. Kein `pio upload`/Bootloader-Eingriff, keine alte SD-Datei zurückkopiert.
+4. **Nach dem Boot:** USB-Seriell (115200, `/dev/ttyUSB0`) verbunden; nur lesende Abfragen (`M115`, `M503`, `M105`, `M119`, `M114`) ausgeführt, siehe Abschnitt 9. Keine EEPROM-Schreibbefehle (`M500`/`M502`), kein `M997`.
+5. **Bei weiteren Updates (z. B. Fix-Sammlung):** gleiche Prozedur: neue `update.cbd` ins Wurzelverzeichnis, Drucker aus, Karte einlegen, einschalten; vorhandene `update.cbd` vorher ersetzen/entfernen; während des Updates nicht ausschalten. Nur nach ausdrücklicher Freigabe.
 
-## 16.5 Nächste Schritte (Vorschlag)
+## 16.5 Abgelaufene Schritte (Chronik 31.12.2026)
 
-1. Update-Weg ist festgelegt: SD-Karte mit `update.cbd` (weniger invasiv als manuelles Flashen). Das 512-KB-Backup der Original-Firmware ist erstellt und verifiziert.
-2. Jumper in Normalstellung zurücksetzen (`USB` abziehen, `BOOT` zurück, `V source` auf `5V`), SD-Karte mit `update.cbd` im Wurzelverzeichnis vorbereiten, Hardware-Annahmen prüfen und danach die ausdrückliche Freigabe zum Einlegen/Einschalten geben.
-3. Nach dem Flash: Bootvorgang/Display beobachten, serielle Kommunikation `M115`/`M503` prüfen, dann schrittweise Inbetriebnahme (Sensorwerte bei Raumtemperatur, Endstops/Probe im Stillstand, kurze langsame Bewegungen, Richtungen/CoreXY, Z-Homing erst nach bestätigter Probe, Heizen erst nach bestätigten Thermistoren).
+1. Bestandsaufnahme: Hardware, Board CXY-V6-191017, MCU STM32F103ZET6, Original-Firmware per USB-Seriell gelesen (`M115`, `M503`), LEVEL-Anschluss der Probe vom Nutzer bestätigt.
+2. Konfiguration erstellt: Standard-X5SA-Vorlage auf `BOARD_CHITU3D_V6` mit `TMC2209_STANDALONE`, Originalwerten aus `M503`, TMC-Timing 150 ns, Probe PG9 mit `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN`, `FIX_MOUNTED_PROBE`, `Z_SAFE_HOMING`, `Z_MAX_POS 380`, Bilinear-ABL 4×4; `platformio.ini` auf `default_envs = chitu_f103` und `monitor_speed = 115200`.
+3. Build ohne Upload: `pio project config` und `pio run -e chitu_f103` erfolgreich; `update.cbd` erzeugt und geprüft.
+4. Backup/Recovery vorbereitet: Original-Firmware-512-KB-Backup über STM32-System-Bootloader/CH340 gelesen und per SHA256 geprüft; Readout-Protection nicht verändert.
+5. Git/Fork: `origin` = `https://github.com/GrigoriOH/Marlin.git`, `upstream` = `https://github.com/MarlinFirmware/Marlin.git` (Push deaktiviert); Branch `tronxy-x5sa-v6` von `release-2.1.3`; Konfiguration, Doku und Backups per `.git/info/exclude` sauber getrennt; Commit `5791b6d13f` gepusht; `backups/` nicht im öffentlichen Repo.
+6. SD-Karte gesichert, FAT32 formatiert, nur neue `update.cbd` kopiert und Checksumme verifiziert.
+7. SD-Flash vom Nutzer ausgelöst: erfolgreich; Marlin 2.1.3 startet, Display/Touch/Menüs/Kalibrierung funktionieren.
+8. Post-Flash-Prüfung per USB: `M115`, `M503`, `M105`, `M119`, `M114` nur lesend; Werte plausibel (Raumtemperatur, X/Y/Z-Min `open`, `filament: TRIGGERED` noch zu klären).
+9. Weitere Fehlersuche (UI): Nummernpad-Overlay-Artefakt im `TFT_COLOR_UI` als Upstream-Bug in Marlin 2.1.3 identifiziert; Fix `06661a2389` als Cherry-Pick `bc77fba7f9` lokal übernommen; zwei weitere UI-Fixes (`55198348cf`, `bc3f41e746`) wegen 2.1.3-Konflikten nicht übernommen.
+10. Weitere Fehlersuche (SDIO/Stepper): drei relevante Upstream-Fixes als Cherry-Picks übernommen: `4a20d485f0` (STM32F1-SDIO-Init), `d8318a5c65` (SDIO-Blocktransfer mit unausgerichtetem Puffer), `e09a35de9c` (STM32-Stepper-Timerperioden). Build `pio run -e chitu_f103` erfolgreich (14:22), Flash 262.380 Bytes, neues `update.cbd` SHA256 `5061a459...d042223`; noch nicht geflasht/gepusht.
+11. Diese Handoff-Dokumentation auf den aktuellen Stand gebracht.
 
-**Stand: Es wurde noch nichts geflasht. Der Drucker läuft weiterhin mit der Original-Firmware.**
+## 16.6 Offene TODOs (priorisiert)
+
+**Sofort, ohne Bewegung/Heizen (nur lesend / Handauslösung):**
+
+- [ ] X/Y-Endstops per Hand auslösen und Zustand in `M119` prüfen (aktuell alle `open`).
+- [ ] Z-Probe (`LEVEL`/PG9) im Stillstand testen: Metall unter Sensor / Sensor auslösen und `M119` beobachten (z_min `open` -> `TRIGGERED` erwartet).
+- [ ] Runout-Sensor mit und ohne Filament prüfen; aktuell `filament: TRIGGERED` bei `M119` – klären, ob das "kein Filament" oder ein Sensor-/Pull-up-Zustand ist; vor Extrusion sicherstellen, dass keine falsche Runout-Auslösung erfolgt.
+- [ ] SD-Kartenzugriff auf Marlin-Seite testen (Dateiliste/Datei lesen; nur lesend bzw. ohne Druckstart).
+- [ ] Genaue Chitu-Bootloader-Version und SWD-/ST-Link-Zugang klären; Schreib-/Restore-Weg über System-Bootloader testen (nur mit Freigabe).
+
+**Danach vorsichtig mit Bewegung (jeweils einzeln freigeben):**
+
+- [ ] Kurze, langsame Bewegungen X/Y/Z (z. B. 5–10 mm bei niedrigem Feedrate) und Not-Aus-Bereitschaft prüfen.
+- [ ] CoreXY-Achsrichtung und Motorzuordnung prüfen; `INVERT_X_DIR`/`Y`/`Z`/`E0` ggf. korrigieren.
+- [ ] Extruder-Steps 186 und Retract-Verhalten prüfen; nicht mit Pro-Wert 764 überschreiben.
+- [ ] Mechanische Z-Höhe und sichere Homing-Höhe für `Z_MAX_POS 380` prüfen.
+- [ ] `G28`/Z-Homing erst nach bestätigter Probe-Funktion; danach ABL/Mesh (`G29`) und Bettleveling testen.
+- [ ] Heizbett und Hotend erst nach bestätigter Thermistorzuordnung (Tabelle 1, 4,7-kΩ-Pull-up) und plausiblen Raumtemperaturwerten; Thermal Protection aktiv lassen; Lüfter prüfen.
+- [ ] EEPROM-Schreiben/Kalibrierung erst nach stabiler Funktion; keine `M500`/`M502` ohne Freigabe.
+
+**Firmware/Repo:**
+
+- [ ] Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) nach ausdrücklicher Freigabe per SD flashen (Artefakt SHA256 `5061a459...d042223`) und danach Keypad/Slider-Verhalten, SD-Kartenzugriff und Bewegungsrichtung/-geschwindigkeit am Gerät verifizieren.
+- [ ] Commits `bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c` und Doku-Commit nach `origin/tronxy-x5sa-v6` pushen.
+- [ ] Weitere Auffälligkeiten/Firmware-Fehler sammeln und gezielt beheben; Änderungen klein halten, jeweils bauen und `git diff` prüfen.
+
+**Stand 31.12.2026 abends: Marlin 2.1.3 ist per SD erfolgreich geflasht und läuft. Seit dem Flash wurden keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle ausgeführt. Die Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) ist lokal gebaut, aber weder geflasht noch gepusht.**
