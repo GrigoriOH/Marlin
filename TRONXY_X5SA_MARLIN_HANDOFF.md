@@ -7,7 +7,7 @@
 
 **Repository:** Eigener Fork `https://github.com/GrigoriOH/Marlin.git` (`origin`), projektbezogener Branch `tronxy-x5sa-v6` auf Basis `release-2.1.3` (Tag `2.1.3`).
 
-**Wichtiger Hinweis (Stand 31.12.2026):** Marlin 2.1.3 wurde am 31.12.2026 über die SD-Karte (`update.cbd`, originaler Chitu-Bootloader bleibt erhalten) erfolgreich geflasht. Der Drucker startet mit Marlin 2.1.3, Display/Touch/Menüs/Kalibrierung funktionieren. Bisher wurden nur lesende serielle Abfragen (`M115`, `M503`, `M105`, `M119`, `M114`) durchgeführt; keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle. Mehrere relevante Marlin-2.1.3-Bugs wurden per Cherry-Pick lokal behoben und gebaut: TFT-Keypad-Artefakt (`bc77fba7f9`), SDIO-Init auf STM32F1 (`4a20d485f0`), SDIO-Blocktransfers mit unausgerichtetem Puffer (`d8318a5c65`) und STM32-Stepper-Timerperioden (`e09a35de9c`). Dieser Fix-Stand ist gebaut, aber noch **nicht** geflasht und **nicht** gepusht. Die schrittweise Hardware-Inbetriebnahme (Endstops/Probe/Runout, Bewegungen, Heizen) ist noch offen.
+**Wichtiger Hinweis (Stand 31.12.2026):** Marlin 2.1.3 wurde am 31.12.2026 über die SD-Karte (`update.cbd`, originaler Chitu-Bootloader bleibt erhalten) erfolgreich geflasht. Der Drucker startet mit Marlin 2.1.3, Display/Touch/Menüs/Kalibrierung funktionieren. Bisher wurden nur lesende serielle Abfragen (`M115`, `M503`, `M105`, `M119`, `M114`) durchgeführt; keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle. Mehrere relevante Marlin-2.1.3-Bugs wurden per Cherry-Pick lokal behoben und gebaut: TFT-Keypad-Artefakt (`bc77fba7f9`), SDIO-Init auf STM32F1 (`4a20d485f0`), SDIO-Blocktransfers mit unausgerichtetem Puffer (`d8318a5c65`) und STM32-Stepper-Timerperioden (`e09a35de9c`). Dieser Fix-Stand ist gebaut, aber noch **nicht** geflasht und **nicht** gepusht. X-Min, Y-Min, Z-Probe (PG9) und Runout-Sensor wurden im Stillstand per `M119` verifiziert (Abschnitt 17); Bewegungen, Homing/ABL, Heizen und SD-Kartenzugriff stehen noch aus.
 
 ---
 
@@ -756,7 +756,7 @@ Serieller Zugriff nach Neustart/Reconnect: Der Nutzer ist nicht in Gruppe `uucp`
 - `M115`: `FIRMWARE_NAME:Marlin 2.1.3 (Dec 31 2026 13:09:35)`, `MACHINE_TYPE:Tronxy X5SA`, `KINEMATICS:COREXYCartesian`; Features u. a. `EEPROM`, `SDCARD`, `Z_PROBE`, `AUTOLEVEL`, `RUNOUT`, `THERMAL_PROTECTION`.
 - `M503`: Steps `X160 Y160 Z800 E186`; Max Feedrate `X300 Y300 Z5 E25`; Max Accel `X1500 Y1500 Z100 E5000`; `M204 P1500 R1500 T1500`; Junction Deviation `J0.01`; Probe-Offset `X-35 Y0 Z-0.90`; PID `17.48/1.07/71.14`; `M412 S1`; `M420 S0`.
 - `M105`: `T:20.55 /0.00 B:21.51 /0.00 @:0 B@:0` – plausible Raumtemperatur, Heizungen aus.
-- `M119`: `x_min: open`, `y_min: open`, `z_min: open`, `filament: TRIGGERED` – noch zu deuten (kein Filament eingelegt vs. Sensorzustand/Pull-up); vor Extrusion klären.
+- `M119`: `x_min: open`, `y_min: open`, `z_min: open`, `filament: TRIGGERED` – `TRIGGERED` bedeutet bei Runout **Filament vorhanden**; im Stillstand später bestätigt (Abschnitt 17).
 - `M114`: `X:0.00 Y:0.00 Z:0.00 E:0.00`.
 - Seit dem Flash: **keine Bewegungen, kein Homing/Probing, kein Heizen, keine EEPROM-Schreibbefehle** am Gerät ausgeführt.
 
@@ -971,7 +971,7 @@ Noch offen:
 - [ ] Thermistoren und Heizerausgänge elektrisch verifiziert (Konfiguration: `TEMP_SENSOR_0 1`, `TEMP_SENSOR_BED 1`, Thermal Protection aktiv; Hardwaretest ausstehend).
 - [ ] Display auf Hardware verifiziert (Konfiguration: `TFT_TRONXY_X5SA`, `TFT_COLOR_UI`, `TOUCH_SCREEN`; Build erfolgreich, Hardwaretest ausstehend).
 - [ ] SD-Karte und EEPROM auf Hardware verifiziert (in Konfiguration aktiviert, `EEPROM_AUTO_INIT`; Test ausstehend).
-- [ ] Runout-Sensor auf Hardware verifiziert (in Konfiguration aktiviert, `FIL_RUNOUT_STATE HIGH`; Pin laut Chitu-Header PA15).
+- [x] Runout-Sensor auf Hardware verifiziert (in Konfiguration aktiviert, `FIL_RUNOUT_STATE HIGH`; Pin laut Chitu-Header PA15; mit/ohne Filament per `M119` bestätigt, Abschnitt 17).
 - [x] Originalwerte aus M503 mit der neuen Konfiguration verglichen; `JUNCTION_DEVIATION_MM` auf `0.01` (Original `M205 J0.01`) gesetzt und TMC-Timing auf 150 ns (Empfehlung Chitu V6) übernommen.
 
 ## Phase 2 – Build ohne Upload
@@ -1004,9 +1004,9 @@ Firmware-Flash am 31.12.2026 erfolgt (kein `pio upload`, originaler Bootloader e
 - [x] Bootvorgang prüfen (Marlin 2.1.3 startet; Display/Touch/Menüs/Kalibrierung funktionieren).
 - [x] Serielle Kommunikation prüfen (`M115`, `M503`, `M105`, `M119`, `M114`).
 - [x] Sensorwerte bei Raumtemperatur prüfen (`M105`: T 20,55 °C / B 21,51 °C, Heizung aus).
-- [ ] Endstops einzeln per Hand auslösen und mit `M119` prüfen (x_min/y_min/z_min aktuell `open`).
-- [ ] Probe-Signal im Stillstand prüfen (Metall unter Sensor / Sensor auslösen, `M119`; aktuell z_min `open`).
-- [ ] Runout-Sensor prüfen (`M119` meldet aktuell `filament: TRIGGERED`; Zustand mit/ohne Filament klären).
+- [x] Endstops einzeln per Hand auslösen und mit `M119` prüfen: X-Min und Y-Min jeweils `open` -> `TRIGGERED` -> `open` (Abschnitt 17).
+- [x] Probe-Signal im Stillstand prüfen: Metall am Sensor `z_min: TRIGGERED`, entfernt `z_min: open` (Abschnitt 17).
+- [x] Runout-Sensor prüfen: ohne Filament `filament: open`, mit Filament `filament: TRIGGERED` (Abschnitt 17).
 - [ ] Motoren mit kurzen, langsamen Bewegungen testen.
 - [ ] CoreXY-Richtungen prüfen.
 - [ ] Z-Homing erst nach bestätigter Probe-Funktion testen.
@@ -1170,7 +1170,7 @@ Erst nach Bestätigung sollen Änderungen vorgenommen werden.
 | Geflashte Firmware | Marlin 2.1.3 (Build 31.12.2026 13:09:35), SHA256 `9223319e2d846f91ad9eb5bbcb85de09e0a66157a002d3cfc0580a1727454e83` – per SD erfolgreich geflasht |
 | Neuer lokaler Build | Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`), SHA256 `5061a459f529bc3cf1c1fd4bd90ff6c2daa8da2cad2cb5a27a8653ac8d042223`, noch **nicht geflasht** |
 | Display | Funktioniert (Bild, Touch, Menüs, Kalibrierung); kosmetischer Keypad-Artefakt-Bug im `TFT_COLOR_UI`, Upstream-Fix lokal übernommen und gebaut, Flash ausstehend |
-| Serielle Abfragen nach Flash | `M115`, `M503`, `M105`, `M119`, `M114` plausibel; Raumtemperatur 20,55/21,51 °C; X/Y/Z-Min `open`; `filament: TRIGGERED` noch zu deuten |
+| Serielle Abfragen nach Flash | `M115`, `M503`, `M105`, `M119`, `M114` plausibel; Raumtemperatur 20,55/21,51 °C; X/Y-Min, Z-Probe (PG9) und Runout im Stillstand als funktionierend bestätigt (Abschnitt 17) |
 | Probe-Pin/Homing | PG9 konfiguriert, Hardwaretest ausstehend |
 | SD-Update-Verfahren | Am Gerät erfolgreich verifiziert (Original-Bootloader erhalten, nur `update.cbd` auf SD) |
 | Bootloader/Recovery | Original-Firmware-Backup (`backups/TRONXY_X5SA_ORIGINAL_FIRMWARE_512K_2026-12-31.bin`, SHA256 `892cf325...2a6106`) und SD-Backup (`backups/sd_card_2026-12-31/`) erstellt und geprüft; UART-System-Bootloader-Lesen getestet, Schreiben/Restore und SWD/ST-Link noch nicht getestet |
@@ -1179,7 +1179,7 @@ Erst nach Bestätigung sollen Änderungen vorgenommen werden.
 ## Wichtigste nächste Aktionen
 
 1. **Weitere Fehler suchen/prüfen:** TFT-Verhalten beobachten (Keypad-Artefakt durch Fix `bc77fba7f9` adressiert, noch nicht geflasht); SDIO- und Stepper-Timer-Fixes sind für unser Board relevant und im neuen Build enthalten. Vor jeder Code-/Konfigänderung Nutzer informieren, bauen und nur mit Freigabe per SD flashen.
-2. **Hardware-Inbetriebnahme ohne Bewegung/Heizen:** X/Y-Endstops und Probe im Stillstand per Hand auslösen und mit `M119` prüfen; Runout-Sensor mit/ohne Filament prüfen; SD-Kartenzugriff testen.
+2. **Hardware-Inbetriebnahme ohne Bewegung/Heizen:** X/Y-Endstops, Probe (PG9) und Runout-Sensor sind im Stillstand verifiziert (Abschnitt 17); als Nächstes SD-Kartenzugriff auf Marlin-Seite testen.
 3. **Erst danach vorsichtig testen:** kurze langsame Bewegungen, Achsrichtungen/CoreXY, Extruder-Steps 186, Z-Homing/ABL erst nach bestätigter Probe, Heizen erst nach bestätigten Thermistoren.
 4. **Offene Betriebs-/Recovery-Punkte:** mechanische Z-Höhe 380 und sichere Homing-Höhe prüfen, Schreib-/Restore-Weg über System-Bootloader testen, Fix-Sammlung nach Freigabe flashen und Commits nach `origin` pushen.
 
@@ -1238,7 +1238,7 @@ Noch zu prüfen/entscheiden:
 
 - `Z_MAX_POS 380` ist ein Nutzerwunsch; mechanische Maximalhöhe und sichere Z-Homing-Höhe am Gerät prüfen.
 - Extruder-Steps 186 stammen aus Original-M503; nicht mit Pro-Vorlage (764) überschreiben. Später kalibrieren.
-- Display/Touch funktionieren nach dem Flash grundsätzlich; SD-Karte, Runout-Sensor, Endstops und Probe sind konfiguriert und müssen noch am Gerät geprüft werden.
+- Display/Touch, X/Y-Endstops, Probe (PG9) und Runout-Sensor funktionieren nach dem Flash und wurden im Stillstand verifiziert (Abschnitt 17); SD-Kartenzugriff auf Marlin-Seite muss noch geprüft werden.
 - **Weitere gefundene Marlin-2.1.3-Bugs (behoben, noch nicht geflasht):**
   - TFT-Darstellungsfehler (Nummernpad-Overlay beim Lüfterwert): Upstream-Fix `06661a2389` als Cherry-Pick `bc77fba7f9`.
   - SDIO-Init auf STM32F1 (`ONBOARD_SDIO`): Upstream-Fix `dcf9974a7b` als Cherry-Pick `4a20d485f0`; verhindert uninitialisierte `hsd.Init`/36-MHz-Init.
@@ -1293,7 +1293,7 @@ Noch zu prüfen/entscheiden:
 5. Git/Fork: `origin` = `https://github.com/GrigoriOH/Marlin.git`, `upstream` = `https://github.com/MarlinFirmware/Marlin.git` (Push deaktiviert); Branch `tronxy-x5sa-v6` von `release-2.1.3`; Konfiguration, Doku und Backups per `.git/info/exclude` sauber getrennt; Commit `5791b6d13f` gepusht; `backups/` nicht im öffentlichen Repo.
 6. SD-Karte gesichert, FAT32 formatiert, nur neue `update.cbd` kopiert und Checksumme verifiziert.
 7. SD-Flash vom Nutzer ausgelöst: erfolgreich; Marlin 2.1.3 startet, Display/Touch/Menüs/Kalibrierung funktionieren.
-8. Post-Flash-Prüfung per USB: `M115`, `M503`, `M105`, `M119`, `M114` nur lesend; Werte plausibel (Raumtemperatur, X/Y/Z-Min `open`, `filament: TRIGGERED` noch zu klären).
+8. Post-Flash-Prüfung per USB: `M115`, `M503`, `M105`, `M119`, `M114` nur lesend; Werte plausibel. Anschließend Sensorprüfung im Stillstand (Abschnitt 17): X-Min, Y-Min, Z-Probe (PG9) und Runout-Sensor jeweils mit Zustandsänderung und Rückkehr in den Ausgangszustand bestätigt.
 9. Weitere Fehlersuche (UI): Nummernpad-Overlay-Artefakt im `TFT_COLOR_UI` als Upstream-Bug in Marlin 2.1.3 identifiziert; Fix `06661a2389` als Cherry-Pick `bc77fba7f9` lokal übernommen; zwei weitere UI-Fixes (`55198348cf`, `bc3f41e746`) wegen 2.1.3-Konflikten nicht übernommen.
 10. Weitere Fehlersuche (SDIO/Stepper): drei relevante Upstream-Fixes als Cherry-Picks übernommen: `4a20d485f0` (STM32F1-SDIO-Init), `d8318a5c65` (SDIO-Blocktransfer mit unausgerichtetem Puffer), `e09a35de9c` (STM32-Stepper-Timerperioden). Build `pio run -e chitu_f103` erfolgreich (14:22), Flash 262.380 Bytes, neues `update.cbd` SHA256 `5061a459...d042223`; noch nicht geflasht/gepusht.
 11. Diese Handoff-Dokumentation auf den aktuellen Stand gebracht.
@@ -1302,9 +1302,9 @@ Noch zu prüfen/entscheiden:
 
 **Sofort, ohne Bewegung/Heizen (nur lesend / Handauslösung):**
 
-- [ ] X/Y-Endstops per Hand auslösen und Zustand in `M119` prüfen (aktuell alle `open`).
-- [ ] Z-Probe (`LEVEL`/PG9) im Stillstand testen: Metall unter Sensor / Sensor auslösen und `M119` beobachten (z_min `open` -> `TRIGGERED` erwartet).
-- [ ] Runout-Sensor mit und ohne Filament prüfen; aktuell `filament: TRIGGERED` bei `M119` – klären, ob das "kein Filament" oder ein Sensor-/Pull-up-Zustand ist; vor Extrusion sicherstellen, dass keine falsche Runout-Auslösung erfolgt.
+- [x] X-Min- und Y-Min-Endstops per Hand auslösen und mit `M119` prüfen: jeweils `open` -> `TRIGGERED` -> `open` (Abschnitt 17).
+- [x] Z-Probe (`LEVEL`/PG9) im Stillstand testen: Metall am Sensor `z_min: TRIGGERED`, entfernt `z_min: open` (Abschnitt 17).
+- [x] Runout-Sensor mit und ohne Filament prüfen: ohne Filament `filament: open`, mit Filament `filament: TRIGGERED` (Abschnitt 17).
 - [ ] SD-Kartenzugriff auf Marlin-Seite testen (Dateiliste/Datei lesen; nur lesend bzw. ohne Druckstart).
 - [ ] Genaue Chitu-Bootloader-Version und SWD-/ST-Link-Zugang klären; Schreib-/Restore-Weg über System-Bootloader testen (nur mit Freigabe).
 
@@ -1325,3 +1325,45 @@ Noch zu prüfen/entscheiden:
 - [ ] Weitere Auffälligkeiten/Firmware-Fehler sammeln und gezielt beheben; Änderungen klein halten, jeweils bauen und `git diff` prüfen.
 
 **Stand 31.12.2026 abends: Marlin 2.1.3 ist per SD erfolgreich geflasht und läuft. Seit dem Flash wurden keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle ausgeführt. Die Fix-Sammlung (`bc77fba7f9`, `4a20d485f0`, `d8318a5c65`, `e09a35de9c`) ist lokal gebaut, aber weder geflasht noch gepusht.**
+
+---
+
+# 17. Sensorprüfung am Gerät (31.12.2026)
+
+Nur lesende Abfragen per USB-Seriell (`/dev/ttyUSB0`, 115200 Baud), keine Bewegungen/Heizungen. Gemeinsame schrittweise Prüfung mit dem Nutzer; Ausgangslage laut Nutzer: kein Endstop ausgelöst, Bett wird vom induktiven Sensor aktuell nicht erkannt, Filament ist in der Zuführung und der Sensor soll „Filament vorhanden“ melden.
+
+## 17.1 Ausgangszustand (vor Sensorauslösung)
+
+`M119`:
+
+```text
+Reporting endstop status
+x_min: open
+y_min: open
+z_min: open
+filament: TRIGGERED
+ok
+```
+
+`M105`:
+
+```text
+T:20.67 /0.00 B:21.59 /0.00 @:0 B@:0
+```
+
+Bewertung:
+
+- `x_min: open`, `y_min: open`: X-/Y-Min-Endstops aktuell nicht ausgelöst – plausibel.
+- `z_min: open`: Da `Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN` aktiv ist, wird hier der gemeinsame PG9-Eingang (LEVEL/Probe bzw. Z-Min) angezeigt. Nicht ausgelöst = kein Bett/Signal erkannt – plausibel.
+- `filament: TRIGGERED`: In Marlin bedeutet `TRIGGERED` bei der Runout-Abfrage **Filament vorhanden** (`print_es_state(!FILAMENT_IS_OUT())`). Kein Filament würde `open` anzeigen. Passt zur Beschreibung des Nutzers.
+
+## 17.2 Prüfprotokoll (wird schrittweise ergänzt)
+
+| Sensor | Pin/Logik | Aktion | Erwartet | Beobachtet | Status |
+|---|---|---|---|---|---|
+| X-Min-Endstop | X_MIN, Hit-State LOW | Druckkopf per Hand ganz nach links gefahren, danach wieder etwas nach rechts | `open` -> `TRIGGERED` -> `open` | links: `x_min: TRIGGERED`; zurück: `x_min: open`; Y/Z/Runout unverändert | **OK** |
+| Y-Min-Endstop | Y_MIN, Hit-State LOW | Druckkopf per Hand bis Y-Min-Endstop gefahren, danach wieder etwas weg | `open` -> `TRIGGERED` -> `open` | am Endstop: `y_min: TRIGGERED`; zurück: `y_min: open`; X/Z/Runout unverändert | **OK** |
+| Z-Min/Probe (PG9, LEVEL) | Z_MIN/Z_PROBE, Hit-State LOW | Metall berührungslos vor induktiven Sensor gehalten, danach entfernt | `open` -> `TRIGGERED` bei Metall -> `open` | mit Metall: `z_min: TRIGGERED`; entfernt: `z_min: open`; X/Y/Runout unverändert | **OK** |
+| Runout-Sensor | FIL_RUNOUT, `FIL_RUNOUT_STATE HIGH` | Filament aus Sensor gezogen, danach wieder eingeführt | mit Filament `TRIGGERED`, ohne Filament `open` | ohne Filament: `filament: open`; wieder eingelegt: `filament: TRIGGERED`; X/Y/Z unverändert | **OK** |
+
+**Ergebnis Abschnitt 17:** Alle vier geprüften Sensoren (X-Min, Y-Min, Z-Probe/Z-Min auf PG9, Runout) reagieren im Stillstand korrekt und kehren nach Entfernen der Auslösung in den Ausgangszustand zurück. Es wurden keine Bewegungen, kein Homing/Probing, kein Heizen und keine EEPROM-Schreibbefehle ausgeführt.
