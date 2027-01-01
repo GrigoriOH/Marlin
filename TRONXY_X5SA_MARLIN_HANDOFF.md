@@ -1591,4 +1591,12 @@ Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst
 
 - **Bewertung:** Für eine 0,20-mm-Schicht ist eine Dicke von ca. 0,18–0,22 mm mit geschlossener, leicht gequetschter Fläche ideal. **Probe 4 bei `M851 Z-1.10`** liefert mit ca. 0,20 mm und nahezu perfektem Finish das beste Ergebnis; -1,05 ist zu hoch, -1,15 bereits zu dünn.
 - **Aktueller Stand (RAM):** `M851 Z-1.10` wurde nach der Messreihe gesetzt (`M851 X-35.00 Y0.00 Z-1.10`, `M290 R` → `Probe Offset Z-1.10`, `Babystep Z0`). Es wurde **noch kein `G28` danach** ausgeführt; der neue Wert wird erst beim nächsten Homing wirksam. **Kein `M500`/EEPROM-Schreiben** für den Z-Offset; im EEPROM steht weiterhin `M851 Z-0.90`. `Configuration.h` steht noch auf `NOZZLE_TO_PROBE_OFFSET { -35, 0, -0.90 }`.
-- **Offen:** Freigabe für `M500` zum Speichern von `M851 Z-1.10` einholen, danach Firmware-Default in `Configuration.h` auf `-1.10` setzen und (separat freigegeben) neu bauen/flashen. Testdruck des 10-mm-Würfels mit `M420 S1 Z10` und neuem Offset steht noch aus.
+- **Offen:** Firmware-Flash mit dem neuen Build (separate Freigabe nötig). Testdruck des 10-mm-Würfels mit `M420 S1 Z10` und neuem Offset steht noch aus.
+
+### 18.17.1 EEPROM-Speicherung und Firmware-Build mit Z-Offset -1.10 (noch nicht geflasht)
+
+- **M500 ausgeführt (Freigabe lag vor):** `echo:Settings Stored (695 bytes; crc 35084)` (vorher crc 4147). Anschließend `M851 X-35.00 Y0.00 Z-1.10`, `M290 R` → `Probe Offset Z-1.10` / `Babystep Z0`; `M503 S0` bestätigte `M92 X160.00 Y160.00 Z800.00 E188.42`, `M301 P17.01 I1.06 D68.38`, `M851 X-35.00 Y0.00 Z-1.10`. Keine Achsbewegung und kein Flash.
+- **Firmware-Default:** `NOZZLE_TO_PROBE_OFFSET { -35, 0, -1.10 }` in `Marlin/Configuration.h` eingetragen (X/Y weiterhin aus Original-M503, Z am 01.01.2027 kalibriert).
+- **Build ohne Upload:** `/home/grigori/.platformio/penv/bin/pio run -e chitu_f103` erfolgreich in 14,72 s; RAM 52.948 / 65.536 B (80,8 %), Flash 262.396 / 489.472 B (53,6 %), Block Count 130. Einzige Warnung wie zuvor: `REINIT_NOISY_LCD is probably not required with your LCD controller model.`
+- **Artefakt:** `.pio/build/chitu_f103/update.cbd`, 266.252 Bytes, Stand 01.01.2027 12:45:37, SHA256 `dab09d4e0ee465b72594598b10cd344bdadb419783c21825f66fb92034abe2b0`. **Weder auf die SD-Karte kopiert noch geflasht; kein Upload-Target ausgeführt.**
+- **Hinweis:** Das EEPROM behält nach dem Flash (gleiche EEPROM-Version) den gespeicherten Wert `M851 Z-1.10`; der neue Config-Default greift erst bei ungültigem EEPROM oder nach Reset. Vor dem nächsten Druck nach dem Flash `M503 S0` prüfen.
