@@ -1,65 +1,36 @@
 {
-    "type": "machine",
-    "name": "Tronxy X5SA 0.4 nozzle",
-    "inherits": "MyMarlin 0.4 nozzle",
-    "from": "User",
-    "version": "2.5.5",
-    "instantiation": "true",
-    "printer_settings_id": "Tronxy X5SA 0.4 nozzle",
+    "default_nozzle_volume_type": [
+        "Standard"
+    ],
     "extruder_type": [
         "Bowden"
     ],
     "extruder_variant_list": [
         "Bowden Standard,Bowden High Flow,Bowden Extra High Flow"
     ],
-    "printer_extruder_variant": [
-        "Bowden Standard",
-        "Bowden High Flow",
-        "Bowden Extra High Flow"
-    ],
     "printer_extruder_id": [
         "1",
         "1",
         "1"
     ],
-    "printable_area": [
-        "0x0",
-        "330x0",
-        "330x330",
-        "0x330"
+    "printer_extruder_variant": [
+        "Bowden Standard",
+        "Bowden High Flow",
+        "Bowden Extra High Flow"
     ],
-    "printable_height": "380",
-    "nozzle_diameter": [
-        "0.4"
+    "printer_technology": "FFF",
+    "deretraction_speed": [
+        "25",
+        "25",
+        "25"
     ],
-    "default_filament_profile": "Tronxy PET-G",
-    "default_print_profile": "0.20mm Standard @Tronxy X5SA",
-    "machine_start_gcode": "M117 Tronxy X5SA Start...\nG21 ; mm\nG90 ; absolute coordinates\nM83 ; relative extruder\nM107 ; part cooling off\nM201 X1500 Y1500 Z100 E5000 ; max acceleration\nM203 X300 Y300 Z5 E25 ; max feedrate\nM205 J0.01 ; junction deviation\nM104 S[first_layer_temperature] ; hotend preheat\nM140 S[first_layer_bed_temperature] ; bed heat\nM190 S[first_layer_bed_temperature] ; wait for bed\nG4 S180 ; 3 min thermal soak\nG28 ; home all\nM420 S1 Z10 ; activate stored 5x5 mesh, fade height 10 mm\nM109 S[first_layer_temperature] ; wait for hotend\nG92 E0 ; reset extruder\nM117 Printing...",
-    "machine_end_gcode": "G1 E-2.0 F1500 ; retract\nG1 Z{z_offset+min(max_layer_z+10, max_print_height)} F600 ; lift\nM104 S0 ; hotend off\nM140 S0 ; bed off\nM107 ; fan off\nM84 ; motors off\nM117 Print done",
-    "machine_max_acceleration_x": [
-        "1500",
-        "1500",
-        "1500",
-        "1500",
-        "1500",
-        "1500"
+    "extruder_colour": [
+        "#FCE94F"
     ],
-    "machine_max_acceleration_y": [
-        "1500",
-        "1500",
-        "1500",
-        "1500",
-        "1500",
-        "1500"
+    "extruder_offset": [
+        "0x0"
     ],
-    "machine_max_acceleration_z": [
-        "100",
-        "100",
-        "100",
-        "100",
-        "100",
-        "100"
-    ],
+    "gcode_flavor": "marlin",
     "machine_max_acceleration_e": [
         "5000",
         "5000",
@@ -84,13 +55,37 @@
         "1500",
         "1500"
     ],
-    "machine_max_acceleration_travel": [
+    "machine_max_acceleration_x": [
         "1500",
         "1500",
         "1500",
         "1500",
         "1500",
         "1500"
+    ],
+    "machine_max_acceleration_y": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_acceleration_z": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+    ],
+    "machine_max_speed_e": [
+        "25",
+        "25",
+        "25",
+        "25",
+        "25",
+        "25"
     ],
     "machine_max_speed_x": [
         "300",
@@ -116,38 +111,80 @@
         "5",
         "5"
     ],
-    "machine_max_speed_e": [
-        "25",
-        "25",
-        "25",
-        "25",
-        "25",
-        "25"
+    "machine_max_jerk_e": [
+        "5",
+        "5",
+        "5",
+        "5",
+        "5",
+        "5"
     ],
-    "machine_max_junction_deviation": [
-        "0.01",
-        "0.01",
-        "0.01",
-        "0.01",
-        "0.01",
-        "0.01"
+    "machine_max_jerk_x": [
+        "8",
+        "8",
+        "8",
+        "8",
+        "8",
+        "8"
+    ],
+    "machine_max_jerk_y": [
+        "8",
+        "8",
+        "8",
+        "8",
+        "8",
+        "8"
+    ],
+    "machine_max_jerk_z": [
+        "0.4",
+        "0.4",
+        "0.4",
+        "0.4",
+        "0.4",
+        "0.4"
+    ],
+    "machine_min_extruding_rate": [
+        "0"
+    ],
+    "machine_min_travel_rate": [
+        "0"
+    ],
+    "max_layer_height": [
+        "0.32"
+    ],
+    "min_layer_height": [
+        "0.08"
+    ],
+    "printable_height": "380",
+    "extruder_clearance_radius": "65",
+    "extruder_clearance_height_to_rod": "36",
+    "extruder_clearance_height_to_lid": "140",
+    "nozzle_diameter": [
+        "0.4"
+    ],
+    "printer_settings_id": "Tronxy X5SA 0.4 nozzle",
+    "printer_variant": "0.4",
+    "retraction_minimum_travel": [
+        "1",
+        "1",
+        "1"
+    ],
+    "retract_before_wipe": [
+        "70%",
+        "70%",
+        "70%"
+    ],
+    "retract_when_changing_layer": [
+        "1",
+        "1",
+        "1"
     ],
     "retraction_length": [
         "4",
         "4",
         "4"
     ],
-    "retraction_speed": [
-        "25",
-        "25",
-        "25"
-    ],
-    "deretraction_speed": [
-        "25",
-        "25",
-        "25"
-    ],
-    "retraction_minimum_travel": [
+    "retract_length_toolchange": [
         "1",
         "1",
         "1"
@@ -157,14 +194,61 @@
         "0",
         "0"
     ],
+    "retract_restart_extra": [
+        "0",
+        "0",
+        "0"
+    ],
+    "retract_restart_extra_toolchange": [
+        "0",
+        "0",
+        "0"
+    ],
+    "retraction_speed": [
+        "25",
+        "25",
+        "25"
+    ],
+    "single_extruder_multi_material": "1",
+    "change_filament_gcode": "",
     "wipe": [
         "0",
         "0",
         "0"
     ],
-    "retract_when_changing_layer": [
-        "1",
-        "1",
-        "1"
+    "default_print_profile": "0.20mm Standard @Tronxy X5SA",
+    "machine_start_gcode": "M117 Tronxy X5SA Start...\nG21 ; mm\nG90 ; absolute coordinates\nM83 ; relative extruder\nM107 ; part cooling off\nM201 X1500 Y1500 Z100 E5000 ; max acceleration\nM203 X300 Y300 Z5 E25 ; max feedrate\nM205 J0.01 ; junction deviation\nM104 S[first_layer_temperature] ; hotend preheat\nM140 S[first_layer_bed_temperature] ; bed heat\nM190 S[first_layer_bed_temperature] ; wait for bed\nG4 S180 ; 3 min thermal soak\nG28 ; home all\nM420 S1 Z10 ; activate stored 5x5 mesh, fade height 10 mm\nM109 S[first_layer_temperature] ; wait for hotend\nG92 E0 ; reset extruder\nM117 Printing...",
+    "machine_end_gcode": "G1 E-2.0 F1500 ; retract\nG1 Z{z_offset+min(max_layer_z+10, max_print_height)} F600 ; lift\nM104 S0 ; hotend off\nM140 S0 ; bed off\nM107 ; fan off\nM84 ; motors off\nM117 Print done",
+    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]",
+    "before_layer_change_gcode": ";BEFORE_LAYER_CHANGE\n;[layer_z]\nG92 E0\n",
+    "machine_pause_gcode": "M601",
+    "printer_model": "Generic Marlin Printer",
+    "printable_area": [
+        "0x0",
+        "330x0",
+        "330x330",
+        "0x330"
+    ],
+    "type": "machine",
+    "name": "Tronxy X5SA 0.4 nozzle",
+    "from": "User",
+    "version": "2.5.5",
+    "instantiation": "true",
+    "default_filament_profile": "Tronxy PET-G",
+    "machine_max_acceleration_travel": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_junction_deviation": [
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01"
     ]
 }
