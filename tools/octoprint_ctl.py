@@ -8,12 +8,16 @@ The OctoPrint URL defaults to OCTOPRINT_URL or http://tronxy.local.
 Only Python's standard library is required.
 """
 import argparse
+import base64
 import json
 import mimetypes
 import os
+import socket
+import struct
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -87,6 +91,12 @@ class Client:
     def connection(self):
         return self.json("GET", "/api/connection")
 
+    def profiles(self):
+        return self.json("GET", "/api/printerprofiles")
+
+    def login_passive(self):
+        return self.json("POST", "/api/login", data={"passive": True})
+
     def upload(self, path, select=False, print_flag=False):
         path = Path(path)
         boundary = "----opencode" + uuid.uuid4().hex
@@ -115,6 +125,140 @@ class Client:
             timeout=120,
         )
         return status, json.loads(text) if text.strip() else None
+
+
+class MinimalWebSocket:
+    """Tiny RFC6455 client for OctoPrint's /sockjs/websocket raw JSON endpoint."""
+
+    def __init__(self, host, port, path="/sockjs/websocket"):
+        self.sock = socket.create_connection((host, port), timeout=5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host}:{port}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        self.sock.sendall(req.encode())
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            ch = self.sock.recv(1)
+            if not ch:
+                raise RuntimeError("WebSocket handshake failed: connection closed")
+            head += ch
+        first = head.split(b"\r\n", 1)[0]
+        if b" 101 " not in first:
+            raise RuntimeError(f"WebSocket handshake failed: {first.decode(errors='replace')}")
+        self.sock.settimeout(0.2)
+
+    def _send_frame(self, opcode, payload: bytes):
+        mask = os.urandom(4)
+        n = len(payload)
+        header = bytearray([0x80 | opcode])
+        if n < 126:
+            header.append(0x80 | n)
+        elif n < 65536:
+            header.append(0x80 | 126)
+            header += struct.pack("!H", n)
+        else:
+            header.append(0x80 | 127)
+            header += struct.pack("!Q", n)
+        header += mask
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(bytes(header) + masked)
+
+    def send_json(self, obj):
+        self._send_frame(0x1, json.dumps(obj).encode())
+
+    def _recv_exact(self, n):
+        data = b""
+        while len(data) < n:
+            chunk = self.sock.recv(n - len(data))
+            if not chunk:
+                raise EOFError("WebSocket closed")
+            data += chunk
+        return data
+
+    def recv_json(self, timeout=0.2):
+        """Return parsed JSON message or None on timeout/heartbeat."""
+        self.sock.settimeout(timeout)
+        try:
+            b1, b2 = self._recv_exact(2)
+        except socket.timeout:
+            return None
+        opcode = b1 & 0x0F
+        masked = b2 & 0x80
+        length = b2 & 0x7F
+        if length == 126:
+            length = struct.unpack("!H", self._recv_exact(2))[0]
+        elif length == 127:
+            length = struct.unpack("!Q", self._recv_exact(8))[0]
+        mask = self._recv_exact(4) if masked else None
+        payload = self._recv_exact(length) if length else b""
+        if mask:
+            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        if opcode == 0x9:  # ping
+            self._send_frame(0xA, payload)
+            return None
+        if opcode == 0x8:  # close
+            raise EOFError("WebSocket closed")
+        if opcode != 0x1:
+            return None
+        text = payload.decode(errors="replace")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return None
+
+    def close(self):
+        try:
+            self._send_frame(0x8, b"")
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def capture_command_output(c, gcode_list, timeout):
+    """Send G-code via OctoPrint and capture serial log lines from the push socket."""
+    login = c.login_passive()
+    session = login.get("session")
+    user = login.get("name")
+    if not session:
+        raise RuntimeError("Passive login did not return a session")
+    u = urllib.parse.urlparse(c.base)
+    host = u.hostname or "localhost"
+    port = u.port or (443 if u.scheme == "https" else 80)
+    ws = MinimalWebSocket(host, port)
+    try:
+        # Wait for the initial connected message, then authenticate.
+        for _ in range(25):
+            msg = ws.recv_json(timeout=0.2)
+            if msg and "connected" in msg:
+                break
+        ws.send_json({"auth": f"{user}:{session}"})
+        ws.send_json({"subscribe": {"state": {"logs": True, "messages": True}, "events": False, "plugins": False}})
+        # Drain any initial history/log lines before sending the command.
+        end_drain = time.time() + 0.4
+        while time.time() < end_drain:
+            ws.recv_json(timeout=0.1)
+        status, text = c.request("POST", "/api/printer/command", data={"commands": gcode_list})
+        print(f"Command(s) sent: HTTP {status} {text}".rstrip())
+        end = time.time() + timeout
+        while time.time() < end:
+            msg = ws.recv_json(timeout=0.2)
+            if not msg:
+                continue
+            for typ, payload in msg.items():
+                if typ in ("current", "history") and isinstance(payload, dict):
+                    for line in payload.get("logs") or []:
+                        print(line, flush=True)
+    finally:
+        ws.close()
 
 
 def cmd_status(c, args):
@@ -162,6 +306,23 @@ def cmd_psu(c, args):
     print(json.dumps(c.psu_state()))
 
 
+def cmd_profile(c, args):
+    data = c.profiles()
+    for pid, p in (data.get("profiles") or {}).items():
+        vol = p.get("volume") or {}
+        marks = []
+        if p.get("current"):
+            marks.append("current")
+        if p.get("default"):
+            marks.append("default")
+        print(
+            f"{pid}: {p.get('name')} / {p.get('model')} — "
+            f"{vol.get('width')}x{vol.get('depth')}x{vol.get('height')} mm, "
+            f"origin={vol.get('origin')}, heatedBed={p.get('heatedBed')} "
+            f"[{', '.join(marks)}]"
+        )
+
+
 def cmd_files(c, args):
     data = c.json("GET", "/api/files/local")
     if args.json:
@@ -196,7 +357,7 @@ def cmd_connect(c, args):
     options = data.get("options") or {}
     port = args.port or (options.get("ports") or [None])[0]
     baud = args.baud or options.get("baudratePreference") or 115200
-    profile = options.get("printerProfilePreference") or (options.get("printerProfiles") or [{}])[0].get("id") or "_default"
+    profile = args.profile or options.get("printerProfilePreference") or (options.get("printerProfiles") or [{}])[0].get("id") or "_default"
     if not port:
         sys.exit("No serial port available in OctoPrint connection options")
     payload = {"command": "connect", "port": port, "baudrate": baud, "printerProfile": profile}
@@ -213,10 +374,13 @@ def cmd_command(c, args):
                     f"Refusing {cmd!r}: EEPROM write/reset or bootloader command is blocked "
                     "unless --allow-eeprom is given with explicit user approval."
                 )
-    status, text = c.request("POST", "/api/printer/command", data={"commands": args.gcode})
-    print(f"Command(s) sent: HTTP {status} {text}".rstrip())
-    print("Note: OctoPrint's REST command endpoint does not return the printer's reply; "
-          "use the OctoPrint terminal/web UI for M503/M851/M115 output.")
+    if args.capture:
+        capture_command_output(c, args.gcode, args.capture_timeout)
+    else:
+        status, text = c.request("POST", "/api/printer/command", data={"commands": args.gcode})
+        print(f"Command(s) sent: HTTP {status} {text}".rstrip())
+        print("Note: OctoPrint's REST command endpoint does not return the printer's reply; "
+              "use --capture to print the serial log lines from the push socket.")
 
 
 def cmd_monitor(c, args):
@@ -272,6 +436,9 @@ def main():
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_files)
 
+    p = sub.add_parser("profile", help="list OctoPrint printer profiles")
+    p.set_defaults(func=cmd_profile)
+
     p = sub.add_parser("upload", help="upload a G-code file")
     p.add_argument("file")
     p.add_argument("--select", action="store_true")
@@ -286,10 +453,13 @@ def main():
     p.add_argument("action", choices=["connect", "disconnect"])
     p.add_argument("--port", default=None)
     p.add_argument("--baud", type=int, default=None)
+    p.add_argument("--profile", default=None, help="OctoPrint printer profile id (e.g. tronxy_x5sa)")
     p.set_defaults(func=cmd_connect)
 
     p = sub.add_parser("command", help="send G-code commands via /api/printer/command")
     p.add_argument("--allow-eeprom", action="store_true", help="explicitly allow M500/M502/M997 (dangerous)")
+    p.add_argument("--capture", action="store_true", help="also print serial reply lines from the WebSocket")
+    p.add_argument("--capture-timeout", type=float, default=3.0, help="seconds to capture replies (default 3)")
     p.add_argument("gcode", nargs="+")
     p.set_defaults(func=cmd_command)
 
