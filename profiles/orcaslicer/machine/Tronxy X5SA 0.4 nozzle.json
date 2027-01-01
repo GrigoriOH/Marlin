@@ -1,0 +1,154 @@
+{
+    "type": "machine",
+    "name": "Tronxy X5SA 0.4 nozzle",
+    "inherits": "MyMarlin 0.4 nozzle",
+    "from": "User",
+    "version": "2.5.5",
+    "instantiation": "true",
+    "printer_settings_id": "Tronxy X5SA 0.4 nozzle",
+    "printable_area": [
+        "0x0",
+        "330x0",
+        "330x330",
+        "0x330"
+    ],
+    "printable_height": "380",
+    "nozzle_diameter": [
+        "0.4"
+    ],
+    "default_filament_profile": "Tronxy PET-G",
+    "default_print_profile": "0.20mm Standard @Tronxy X5SA",
+    "machine_start_gcode": "M117 Tronxy X5SA Start...\nG21 ; mm\nG90 ; absolute coordinates\nM83 ; relative extruder\nM107 ; part cooling off\nM201 X1500 Y1500 Z100 E5000 ; max acceleration\nM203 X300 Y300 Z5 E25 ; max feedrate\nM205 J0.01 ; junction deviation\nM104 S[first_layer_temperature] ; hotend preheat\nM140 S[first_layer_bed_temperature] ; bed heat\nM190 S[first_layer_bed_temperature] ; wait for bed\nG4 S180 ; 3 min thermal soak\nG28 ; home all\nM420 S1 Z10 ; activate stored 5x5 mesh, fade height 10 mm\nM109 S[first_layer_temperature] ; wait for hotend\nG92 E0 ; reset extruder\nM117 Printing...",
+    "machine_end_gcode": "G1 E-2.0 F1500 ; retract\nG1 Z{z_offset+min(max_layer_z+10, max_print_height)} F600 ; lift\nM104 S0 ; hotend off\nM140 S0 ; bed off\nM107 ; fan off\nM84 ; motors off\nM117 Print done",
+    "machine_max_acceleration_x": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_acceleration_y": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_acceleration_z": [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100",
+        "100"
+    ],
+    "machine_max_acceleration_e": [
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000"
+    ],
+    "machine_max_acceleration_extruding": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_acceleration_retracting": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_acceleration_travel": [
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500",
+        "1500"
+    ],
+    "machine_max_speed_x": [
+        "300",
+        "300",
+        "300",
+        "300",
+        "300",
+        "300"
+    ],
+    "machine_max_speed_y": [
+        "300",
+        "300",
+        "300",
+        "300",
+        "300",
+        "300"
+    ],
+    "machine_max_speed_z": [
+        "5",
+        "5",
+        "5",
+        "5",
+        "5",
+        "5"
+    ],
+    "machine_max_speed_e": [
+        "25",
+        "25",
+        "25",
+        "25",
+        "25",
+        "25"
+    ],
+    "machine_max_junction_deviation": [
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01"
+    ],
+    "retraction_length": [
+        "4",
+        "4",
+        "4"
+    ],
+    "retraction_speed": [
+        "25",
+        "25",
+        "25"
+    ],
+    "deretraction_speed": [
+        "25",
+        "25",
+        "25"
+    ],
+    "retraction_minimum_travel": [
+        "1",
+        "1",
+        "1"
+    ],
+    "z_hop": [
+        "0",
+        "0",
+        "0"
+    ],
+    "wipe": [
+        "0",
+        "0",
+        "0"
+    ],
+    "retract_when_changing_layer": [
+        "1",
+        "1",
+        "1"
+    ]
+}
