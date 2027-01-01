@@ -1569,3 +1569,26 @@ Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst
 
 - Der Build mit den neuen E-Step-Defaults wurde per SD geflasht (`M115`: `Jan 1 2027 10:41:32`, `update.cbd` SHA256 `0eaa6fbe…b079`).
 - Nach Neustart `M503 S0`/`M420 V`/`M119`/`M302` geprüft: `M92 X160.00 Y160.00 Z800.00 E188.42` (aus dem per `M500` gespeicherten EEPROM), `M301 P17.01 I1.06 D68.38`, `M851 X-35.00 Y0.00 Z-0.90`, `M203 X300/Y300/Z5/E25`, `M201 X1500/Y1500/Z100/E5000`, `M204 P1500/R1500/T1500`, `M205 J0.01`, 5×5-Mesh mit allen 25 `G29 W`-Werten identisch vorhanden; `M420 S0`/`Bed Leveling OFF` nach Neustart erwartungsgemäß (Bilinear speichert den aktiven Zustand nicht, `M420 S1` nach `G28` nötig), `Fade Height 10.00`. `M302`: Cold extrudes disabled (min temp 170 °C). Temperaturen ca. 20,8 °C / 21,5 °C, Heizungen aus, Position `X0 Y0 Z0` (nicht gehomed), Endstops open, Filament TRIGGERED.
+
+## 18.17 Z-Offset-Kalibrierung mit Einzelschicht-Proben (PET-G)
+
+- **Ausgangspunkt:** Factory-/Originalwert `M851 Z-0.90` (noch unkalibriert). Bei `M420 S0`, `G28`, Düse auf X165/Y165 und logischem Z=0,50 mm war deutlich Luft unter der Düse (Papier ging locker durch).
+- **Papier-Kontaktmessung (alter Offset -0,90):** Z=0,10 / 0,00 / -0,10 → Papier noch frei; Z=-0,15 → Papier hakt ganz leicht. Rechnerisch ergab das zusammen mit der Papierdicke einen neuen Offset von etwa **-1,13 mm**.
+- **Versuch mit `M851 Z-1.13` + `G28` + Z=0,10:** Vom Nutzer als zu tief / Düse auf dem Bett wahrgenommen; anschließend manuell am Display auf `M851 Z-1.00` korrigiert (dabei `Babystep Z80` = +0,10 mm im RAM). Das war noch kein belastbarer Endwert.
+- **Erstschicht-Test 20×20 mm** (`backups/first_layer_test_20mm_petg.gcode`): PET-G 230 °C / Bett 80 °C, 0,2 mm Lage, 2 Umrandungen + 100 % Füllung, `M420 S1 Z10`; 73 s, keine Fehler. Kein quantitatives Messergebnis dokumentiert.
+- **Sweep 1 (5×1 cm, 5 Zonen):** Streifen X=140–190, Y=190–200, Basis `M851 Z-0.85`, Z-Sollwerte 0,200/0,150/0,100/0,050/0,000 (entspricht Offset -0,85/-0,90/-0,95/-1,00/-1,05). Ergebnis des Nutzers: Erst ab Zone 3 (Offset -0,95) überhaupt etwas messbar, und das nicht gut; die Zonen davor hafteten nicht bzw. waren nur lose Fäden.
+- **Sweep 2 (6× 2×2 cm):** Y=215–235, X=90–235 (je 20×20 mm, 5 mm Abstand), Basis `M851 Z-1.00`, Z-Sollwerte 0,250/0,200/0,150/0,100/0,050/0,000 → äquivalente Offsets **-0,95 / -1,00 / -1,05 / -1,10 / -1,15 / -1,20 mm**. Zusätzlich Priming-Linie bei X=75, Y=180–240 auf Z=0,100 (entspricht etwa Offset -1,10). Dauer ca. 390 s, keine Fehler, `Babystep Z0` während und nach dem Druck unverändert.
+- **Messung mit Mikrometerschraube (Nutzer):**
+
+  | Probe | Offset | Dicke | Optik / Haftung |
+  |---|---|---|---|
+  | 1 | -0,95 | ca. 0,35 mm | zerfällt in Fäden, nicht intakt |
+  | 2 | -1,00 | ca. 0,25 mm | besser, aber zu dick |
+  | 3 | -1,05 | ca. 0,23 mm | noch etwas besser, leicht zu dick |
+  | 4 | -1,10 | ca. 0,20 mm | **nahezu perfektes Finish** |
+  | 5 | -1,15 | ca. 0,17 mm | kleine Fehlstelle (evtl. Filament), etwas dünn |
+  | 6 | -1,20 | ca. 0,15 mm | wie Probe 5, zu dünn |
+
+- **Bewertung:** Für eine 0,20-mm-Schicht ist eine Dicke von ca. 0,18–0,22 mm mit geschlossener, leicht gequetschter Fläche ideal. **Probe 4 bei `M851 Z-1.10`** liefert mit ca. 0,20 mm und nahezu perfektem Finish das beste Ergebnis; -1,05 ist zu hoch, -1,15 bereits zu dünn.
+- **Aktueller Stand (RAM):** `M851 Z-1.10` wurde nach der Messreihe gesetzt (`M851 X-35.00 Y0.00 Z-1.10`, `M290 R` → `Probe Offset Z-1.10`, `Babystep Z0`). Es wurde **noch kein `G28` danach** ausgeführt; der neue Wert wird erst beim nächsten Homing wirksam. **Kein `M500`/EEPROM-Schreiben** für den Z-Offset; im EEPROM steht weiterhin `M851 Z-0.90`. `Configuration.h` steht noch auf `NOZZLE_TO_PROBE_OFFSET { -35, 0, -0.90 }`.
+- **Offen:** Freigabe für `M500` zum Speichern von `M851 Z-1.10` einholen, danach Firmware-Default in `Configuration.h` auf `-1.10` setzen und (separat freigegeben) neu bauen/flashen. Testdruck des 10-mm-Würfels mit `M420 S1 Z10` und neuem Offset steht noch aus.
