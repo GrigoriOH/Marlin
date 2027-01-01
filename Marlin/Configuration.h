@@ -1395,8 +1395,8 @@
  * Override with M92 (when enabled below)
  *                                      X, Y, Z [, I [, J [, K...]]], E0 [, E1[, E2...]]
  */
-// Reference values from original firmware M503
-#define DEFAULT_AXIS_STEPS_PER_UNIT   { 160, 160, 800, 186 }
+// Reference values from original firmware M503; E calibrated 2027-01-01 (5 x 100 mm at cold extruder: mean 98.718 mm -> 188.42)
+#define DEFAULT_AXIS_STEPS_PER_UNIT   { 160, 160, 800, 188.42 }
 // TITAN EXTRUDER:
 //#define DEFAULT_AXIS_STEPS_PER_UNIT   { 80, 80, 400, 92.6 }
 
