@@ -1774,7 +1774,7 @@
  *     |    [-]    |
  *     O-- FRONT --+
  */
-#define NOZZLE_TO_PROBE_OFFSET { -35, 0, -0.90 } // (mm) X, Y, Z distance from Nozzle tip to Probe trigger-point (from original firmware M503)
+#define NOZZLE_TO_PROBE_OFFSET { -35, 0, -1.10 } // (mm) X, Y, Z distance from Nozzle tip to Probe trigger-point (X/Y from original M503; Z calibrated 2027-01-01)
 
 // Enable and set to use a specific tool for probing. Disable to allow any tool.
 #define PROBING_TOOL 0
