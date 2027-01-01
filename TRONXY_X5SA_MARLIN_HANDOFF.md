@@ -1564,3 +1564,8 @@ Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst
 - **Dauerhaft gespeichert:** `M500` ausgeführt (Freigabe lag vor): `Settings Stored (695 bytes; crc 4147)`; `M503 S0` danach `M92 X160.00 Y160.00 Z800.00 E188.42`, `M420 S1 Z10.00`, `M301 P17.01 I1.06 D68.38`.
 - **Firmware-Default:** `DEFAULT_AXIS_STEPS_PER_UNIT { 160, 160, 800, 188.42 }` in `Configuration.h` eingetragen (Kommentar mit Kalibrierdatum). Neubau erfolgreich: RAM 52.948/65.536 B, Flash 262.396/489.472 B, `update.cbd` 266.252 Bytes, SHA256 `0eaa6fbebb10cc12907f4bed0ac36b011ba7dbb271838fdcb6a49893a484b079`. **Noch nicht geflasht.**
 - **Start-G-Code-Script:** lokal in `backups/start_gcode_petg.gcode` abgelegt (Bett 80 °C + 3 min Soak, `G28`, `M420 S1 Z10`, Hotend 230 °C; kein `G29`/`M500`).
+
+### 18.16.1 Flash und Verifikation nach Neustart
+
+- Der Build mit den neuen E-Step-Defaults wurde per SD geflasht (`M115`: `Jan 1 2027 10:41:32`, `update.cbd` SHA256 `0eaa6fbe…b079`).
+- Nach Neustart `M503 S0`/`M420 V`/`M119`/`M302` geprüft: `M92 X160.00 Y160.00 Z800.00 E188.42` (aus dem per `M500` gespeicherten EEPROM), `M301 P17.01 I1.06 D68.38`, `M851 X-35.00 Y0.00 Z-0.90`, `M203 X300/Y300/Z5/E25`, `M201 X1500/Y1500/Z100/E5000`, `M204 P1500/R1500/T1500`, `M205 J0.01`, 5×5-Mesh mit allen 25 `G29 W`-Werten identisch vorhanden; `M420 S0`/`Bed Leveling OFF` nach Neustart erwartungsgemäß (Bilinear speichert den aktiven Zustand nicht, `M420 S1` nach `G28` nötig), `Fade Height 10.00`. `M302`: Cold extrudes disabled (min temp 170 °C). Temperaturen ca. 20,8 °C / 21,5 °C, Heizungen aus, Position `X0 Y0 Z0` (nicht gehomed), Endstops open, Filament TRIGGERED.
