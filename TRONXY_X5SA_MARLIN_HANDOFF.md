@@ -1472,7 +1472,7 @@ Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst
   - Zyklus 4: `Ku 30.21 Tu 31.68` → `Kp 18.13 Ki 1.14 Kd 71.78`
   - Zyklus 5: `Ku 28.35 Tu 32.16` → `Kp 17.01 Ki 1.06 Kd 68.38`
 - **Ergebnis:** `#define DEFAULT_KP 17.01`, `#define DEFAULT_KI 1.06`, `#define DEFAULT_KD 68.38`.
-- `U1` hat die Werte nur **im RAM** übernommen (`updatePID()`), **kein** EEPROM-Schreiben (`M500` wurde nicht ausgeführt). Nach Neustart gelten wieder die Werte aus `Configuration.h` (17.48/1.07/71.14), bis die neuen Werte dort eingetragen und neu geflasht werden.
+- `U1` hat die Werte nur **im RAM** übernommen (`updatePID()`), **kein** EEPROM-Schreiben (`M500` wurde nicht ausgeführt). Nach Neustart gelten die im aktuell geflashten Build kompilierten Werte (17.48/1.07/71.14); die neuen Werte sind in `Configuration.h` eingetragen, aber noch nicht geflasht.
 - Vergleich: Die Autotune-Werte liegen sehr nahe an den Originalwerten (17.48/1.07/71.14). Das starke Überschwingen im 60-°C-Test ist daher vermutlich eher dem niedrigen Temperaturbereich geschuldet.
 
 ### 18.10.1 Verifikation der neuen PID-Werte bei 230 °C
@@ -1483,3 +1483,12 @@ Schrittweise Inbetriebnahme nach ausdrücklicher Freigabe des Nutzers, zunächst
 - Danach `M104 S0`; keine Fehler/Thermal-Protection-Meldungen.
 - **Ergebnis: Neuer PID-Satz 17.01 / 1.06 / 68.38 regelt bei 230 °C sehr gut.** Werte wurden in `Configuration.h` als Defaults eingetragen; Firmware-Neubau und Flash stehen noch aus. Kein `M500`/EEPROM-Schreiben.
 - Neubau mit Fix-Sammlung + neuen PID-Defaults erfolgreich: RAM 52.916/65.536 B, Flash 262.380/489.472 B; `.pio/build/chitu_f103/update.cbd` 268.300 Bytes, SHA256 `ff5a56b3fd8dce70087c5b40e8a235955befff75a0fa3da00c54c535444b17e3`. **Noch nicht geflasht und nicht gepusht.**
+
+## 18.11 Bed-Leveling: Analyse, PET-G-Temperatur und optimiertes Makro (noch nicht ausgeführt)
+
+- **Wichtig – EEPROM:** In Marlin 2.1.3 ruft `G29` am Ende automatisch `settings.save()` auf (`Marlin/src/gcode/bedlevel/abl/G29.cpp`, Zeile 1057). Ein erfolgreiches `G29` schreibt damit **auch ohne `M500`** das Mesh und alle aktuellen RAM-Einstellungen (inkl. der per `M303 U1` aktiven PID-Werte) ins EEPROM. `G30` und `M48` schreiben nicht ins EEPROM. `G29` in der aktuellen Firmware daher nur nach ausdrücklicher Freigabe für den EEPROM-Schreibvorgang ausführen.
+- **Aktiv:** `AUTO_BED_LEVELING_BILINEAR`, `GRID_MAX_POINTS_X/Y = 4` (16 Punkte), `PROBING_MARGIN = 50`, `NOZZLE_TO_PROBE_OFFSET = {-35, 0, -0.90}`, `ENABLE_LEVELING_FADE_HEIGHT` mit 10 mm, `RESTORE_LEVELING_AFTER_G28`.
+- **Aktueller Probebereich:** Probe-X/Y jeweils 50–280 mm (230 × 230 mm), Rasterabstand ca. 76,7 mm; 50 mm Rand bleiben unvermessener Bereich. Höhere Auflösung (z. B. 5×5) und kleinerer Rand (z. B. 25–30 mm) wären sinnvolle Config-Verbesserungen für einen späteren Build/Flash, vorher mechanische Kollisionsfreiheit prüfen.
+- **Methoden:** 3-Punkt/Linear nur Ebene; Bilinear ist für den rechteckigen X5SA-Bettdruck die passende Standardmethode; UBL bietet mehr (10×10, Mesh-Speicherplätze, Editieren), ist aber komplexer und für den Einstieg nicht nötig; MESH_BED_LEVELING ist manuell ohne Probe.
+- **PET-G-Betttemperatur:** üblich 75–80 °C; für die erste Schicht/Mesh-Kalibrierung **80 °C** empfohlen (danach ggf. 75–80 °C je nach Hersteller/Filament). Nach `M190 S80` zusätzlich 3–5 min Wärmesoak, dann bei heißem Bett `G28` und `G29`; Hotend beim Probing aus lassen.
+- **Makro-Verbesserungen:** Bett zuerst heizen/soaken, dann `G28`; `M420 S0` ist vor `G29` unnötig (`G29` deaktiviert Leveling selbst); `G29 T` ist im Bilinear-Modus wirkungslos (Mesh-Report kommt ohnehin); `M500` ist in 2.1.3 redundant, weil `G29` selbst speichert; `M140 S0` nur in einem reinen Kalibrier-Makro, nicht im Druckstart.
